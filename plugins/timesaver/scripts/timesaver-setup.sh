@@ -1,15 +1,20 @@
 #!/bin/sh
 set -eu
 
+# Windows, in Git Bash: the same script runs, with the Windows lines below behind this check.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=true ;; *) windows=false ;; esac
+# Fixed here so that nothing in a person's environment can name another download program. Windows sets its own below.
+curl_program=/usr/bin/curl
+
 start='type /install-mts'
 capital="$(printf '%s' "$start" | cut -c 1 | tr '[:lower:]' '[:upper:]')$(printf '%s' "$start" | cut -c 2-)"
-unsigned="This isn't a signed MINDY TimeSaver release, so setup stopped before installing anything, to keep this computer safe. Check you're on your usual internet connection, then type /install-mts again."
-too_many="Too many tries from this internet connection in the last minute, so MINDY TimeSaver's install server is pausing for a moment. Wait a minute, then $start again."
-unreachable="Setup could not reach MINDY TimeSaver's install server. Check you are online, then $start again."
-stalled_transfer="The connection to MINDY TimeSaver's install server made no progress for 2 minutes, so setup stopped. Nothing has been installed. Check you are online, then $start again."
-app_stalled="Your app made no progress adding MINDY TimeSaver for 2 minutes, so setup stopped it and undid this setup's changes. Check you are online, then $start again."
-interrupted="Setup stopped because it was interrupted. $capital to start again."
-generic="It's safe to run setup again, so type /install-mts to have another go."
+unsigned="This release is missing a signature that MINDY TimeSaver could verify. Setup stopped before installing anything. Please check that you’re on your usual internet connection, then type /install-mts again."
+too_many="MINDY TimeSaver’s install server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start again."
+unreachable="Setup couldn’t reach MINDY TimeSaver’s install server. Please check that you’re online, then $start again."
+stalled_transfer="The download made no progress for 2 minutes, so setup stopped before installing MINDY TimeSaver. Please check that you’re online, then $start again."
+app_stalled="Your app made no progress adding MINDY TimeSaver for 2 minutes. Setup stopped and undid its changes. Please check that you’re online, then $start again."
+interrupted="Setup was interrupted. $capital to start again, please."
+generic="Please type /install-mts to try setting up TimeSaver again."
 update_offer="Would you like me to check for a MINDY TimeSaver update?"
 
 host_ui() {
@@ -86,7 +91,7 @@ Use /mindyhelp for a reminder of these instructions.
 Here's what to do right now to immediately save time with your TimeSaver...
 
 1. Choose at least three of your most important recent sessions where you had ideas and made decisions which you don't want to forget and you want a future AI to know.
-2. Open one of these chats in the app.
+2. Open one of these chats. If typing / there doesn’t show /mindyend, sorry it’s missing. Please go to another chat and come back to this one. If it still doesn’t show, close the app completely and open it again.
 3. Type /mindyend at the bottom of the chat.
 4. Mindy will save every time you asked, decided or did something important to your TimeSaver.
 5. When you want to pick up that project again, type /mindyload [subject] or /mindyload alone to select a saved session.
@@ -108,6 +113,8 @@ read_content_root() {
  else
   content_root=$(cd "$HOME/.timesaver" && "$location_bun" -e "$content_root_reader" "$HOME/.timesaver")
  fi
+ # Bun gives a Windows path (C:\Users\...). Everything below reads a folder as /c/Users/..., as $HOME is.
+ if [ "${windows:-false}" = true ]; then content_root=$(cygpath -u "$content_root"); fi
 }
 content_root_reader='
    const root = process.argv[1];
@@ -165,8 +172,8 @@ cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
 exec 8>&1
 # The stop record is kept on this computer first. The report to MINDY's install
 # server goes only after the person has their reply (see send_report).
-on_signal() { trap '' HUP INT TERM; finished=true; reason="Setup stopped while $step. $interrupted"; report_stop "$reason" || :; stop_steps; cleanup 1; printf '%s\n' "$reason" >&8; send_report; exit 1; }
-on_exit() { status=$?; stop_steps; if [ "$status" != 0 ] && [ "$finished" = false ]; then report_stop "Setup stopped while $step. $generic" || :; fi; cleanup "$status"; if [ "$status" != 0 ] && [ "$finished" = false ]; then printf '%s\n' "Setup stopped while $step. $generic" >&8; send_report; fi; }
+on_signal() { trap '' HUP INT TERM; finished=true; reason="Sorry, setup stopped while $step. $interrupted"; report_stop "$reason" || :; stop_steps; cleanup 1; printf '%s\n' "$reason" >&8; send_report; exit 1; }
+on_exit() { status=$?; stop_steps; if [ "$status" != 0 ] && [ "$finished" = false ]; then report_stop "Sorry, setup stopped while $step. $generic" || :; fi; cleanup "$status"; if [ "$status" != 0 ] && [ "$finished" = false ]; then printf '%s\n' "Sorry, setup stopped while $step. $generic" >&8; send_report; fi; }
 # Interruption is handled from here on.
 trap on_signal HUP INT TERM
 
@@ -258,7 +265,11 @@ step_exec() {
  exec 5>"$step_files.out" 4>&2 2>/dev/null 7>&- 8>&- 9>&-
  exec /bin/bash --posix -p -c "$step_holder" timesaver-step "$step_files" "$@"
 }
-step_started() { if [ "$1" = main ]; then exec 6<&-; else exec 5<&-; fi; }
+step_started() {
+ # Git's bash keeps a step's holder running after setup lets go of it, so on Windows its number is kept and it is ended with the step.
+ if [ "${windows:-false}" = true ]; then eval "${1}_holder=$!"; fi
+ if [ "$1" = main ]; then exec 6<&-; else exec 5<&-; fi
+}
 # Waits for a step's first process to end, and leaves its exit status in step_status.
 step_wait() {
  eval "step_reader_pid=\$${1}_reader step_files=\$${1}_files"
@@ -329,6 +340,7 @@ step_end() {
  eval "step_files=\$${1}_files"
  [ -n "$step_files" ] || return 0
  if step_group "$step_files"; then end_groups "$step_g"; fi
+ if [ "${windows:-false}" = true ]; then eval "step_holder_number=\${${1}_holder:-}"; [ -z "$step_holder_number" ] || kill "$step_holder_number" 2>/dev/null || :; fi
  if [ "$1" = main ]; then exec 7>&- 6<&-; main_files=; else exec 4>&- 5<&-; watch_files=; fi
  rm -f "$step_files.out" "$step_files.release" "$step_files.group" "$step_files.status" "$step_files.stdout-pipe" "$step_files.stderr-pipe"
 }
@@ -504,7 +516,7 @@ run_app() { run_app_in "$tmp" "$@"; }
 # A step of setup's own that may start processes of its own.
 run_step() { run_owned "$tmp" hold "$@"; }
 
-gate_curl() { /usr/bin/curl "$@"; }
+gate_curl() { "${curl_program:-/usr/bin/curl}" "$@"; }
 
 # A server transfer is never stopped for taking long. It is stopped only when
 # not one byte has arrived for 2 minutes, which covers a connection that never
@@ -530,7 +542,7 @@ gate_transfer() {
  # --no-buffer: curl otherwise holds received bytes in its write buffer until
  # it is full or the transfer ends (curl 8.7.1, as macOS ships it), so a slow
  # transfer could look as if no byte had arrived.
- step_exec "$tmp" /usr/bin/curl --no-buffer -o "$transfer_output" "$@" >"$tmp/transfer-status" 2>/dev/null &
+ step_exec "$tmp" "${curl_program:-/usr/bin/curl}" --no-buffer -o "$transfer_output" "$@" >"$tmp/transfer-status" 2>/dev/null &
  step_started main
  if step_group "$main_files"; then
   step_open watch || return 1
@@ -664,7 +676,7 @@ send_report() {
 	(trap '' HUP INT TERM; printf '%s' "$pending_report" | gate_curl -sS --connect-timeout 5 --max-time 10 -H 'Content-Type: application/json' --data-binary @- 'https://gate.mindy.build/mts/setup-stops') </dev/null >/dev/null 2>&1 8>&- &
 	pending_report=
 }
-fail_as() { finished=true; reason="Setup stopped while $step. $1"; report_stop "$reason" || :; printf '%s\n' "$reason"; send_report; exit 1; }
+fail_as() { finished=true; reason="Sorry, setup stopped while $step. $1"; report_stop "$reason" || :; printf '%s\n' "$reason"; send_report; exit 1; }
 # 28 means not one byte arrived for 2 minutes (see gate_transfer).
 fail_transfer() { if [ "$1" = 28 ]; then fail_as "$stalled_transfer"; fi; fail_as "$unreachable"; }
 
@@ -683,7 +695,27 @@ plugin_root=$({ CDPATH= cd -- "$(dirname "$0")/.." && pwd -P; } 2>"$tmp/plugin-r
 home=${HOME:-}
 [ -n "$home" ] || fail_as "$generic"
 step='checking this computer can run MINDY TimeSaver'
-[ "$(uname -s)" = Darwin ] || fail_as 'Setup needs to run on this computer. Click the </> button, choose This computer and run /install-mts there.'
+[ "$(uname -s)" = Darwin ] || [ "${windows:-false}" = true ] || fail_as 'Setup needs to run on this computer. Click the </> button, choose This computer and run /install-mts there.'
+if [ "${windows:-false}" = true ]; then
+ # Git for Windows has no /usr/bin/curl and no shasum. Use the one Windows ships, by its fixed place and not through the
+ # PATH, and a shasum that calls Git's own sha256sum and sha512sum, so every check below is the same check.
+ curl_real="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/curl.exe"
+ [ -x "$curl_real" ] || fail_as "$generic"
+ mkdir -p "$tmp/windows-tools"
+ # A finish script left by an earlier removal is not wanted by a new install.
+ rm -f "$HOME"/.timesaver-finish.ps1 "$HOME"/.timesaver-finish-*.ps1 2>/dev/null || :
+ # Windows' curl fails a connection when it cannot reach the certificate revocation server (some office networks block it).
+ # With this it still checks revocation when the server answers.
+ # An older curl.exe does not know that option and stops at once (exit 2, before any request): the same request is then made without it.
+ printf '%s\n' '#!/bin/sh' "\"$curl_real\" --ssl-revoke-best-effort \"\$@\"; status=\$?" '[ "$status" = 2 ] || exit "$status"' "exec \"$curl_real\" \"\$@\"" >"$tmp/windows-tools/fetch"
+ chmod 700 "$tmp/windows-tools/fetch"
+ curl_program="$tmp/windows-tools/fetch"
+ printf '%s\n' '#!/bin/sh' '[ "$1" = -a ] || exit 2' 'exec "/usr/bin/sha$2sum" "$3"' >"$tmp/windows-tools/shasum"
+ # The archive's listing is read in the form Windows' own tar prints, which is the Mac's form (Git's GNU tar lists differently).
+ printf '%s\n' '#!/bin/sh' "exec \"$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe\" \"\$@\"" >"$tmp/windows-tools/tar"
+ chmod 700 "$tmp/windows-tools/shasum" "$tmp/windows-tools/tar"
+ PATH="$tmp/windows-tools:$PATH"; export PATH
+fi
 step='finding your saves folder'
 read_content_root || fail_as "$generic"
 if [ -x "$home/.timesaver/bin/bun" ] && [ ! -f "$home/.timesaver/install-transaction.json" ] && { [ -f "$home/.timesaver/install-state.json" ] || [ -f "$home/.timesaver/kept-saves.json" ]; }; then
@@ -730,7 +762,7 @@ if [ "$writer_setup_pending" = true ]; then version=$writer_setup_version
 elif [ "$repairing" = true ] && [ -n "$installed_version" ]; then version=$installed_version; fi
 case "$version" in [0-9]*.[0-9]*.[0-9]*) ;; *) fail_as "$unsigned" ;; esac
 entry=$(sed -n "s/.*\"$version\"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p" "$packument" | head -n 1)
-integrity=$(printf '%s\n' "$entry" | sed -n 's/.*"integrity"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+if [ "$windows" = true ]; then integrity=$(printf '%s\n' "$entry" | sed -n 's/.*"windowsIntegrity"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1); else integrity=$(printf '%s\n' "$entry" | sed -n 's/.*"integrity"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1); fi
 case "$integrity" in sha512-*) ;; *) fail_as "$unsigned" ;; esac
 if [ "${chosen_action:-}" = update ] && [ "$version" = "${installed_version:-}" ] && [ "$writer_setup_pending" = false ]; then
  finished=true
@@ -738,9 +770,9 @@ if [ "${chosen_action:-}" = update ] && [ "$version" = "${installed_version:-}" 
  exit 0
 fi
 
-archive="$tmp/mts.tgz"
+archive="$tmp/mts.tgz"; archive_suffix=; if [ "$windows" = true ]; then archive_suffix=-windows; fi
 step='installing the MINDY TimeSaver release'
-if gate_transfer "$archive" -sS -w '%{http_code}' "https://gate.mindy.build/mts/-/mts-$version.tgz"; then status=$(cat "$tmp/transfer-status"); else fail_transfer "$?"; fi
+if gate_transfer "$archive" -sS -w '%{http_code}' "https://gate.mindy.build/mts/-/mts-$version$archive_suffix.tgz"; then status=$(cat "$tmp/transfer-status"); else fail_transfer "$?"; fi
 [ "$status" = 200 ] || fail_as "MINDY TimeSaver's install server didn't send it just now. Wait a minute, then type /install-mts again."
 step='checking the file matches the release'
 # Each check that reads the whole release runs as a recorded step (see held).
@@ -787,14 +819,20 @@ done
 
 step='finding the right version for this computer'
 machine=$(uname -m)
-case "$machine" in arm64) arch=arm64 ;; x86_64) arch=x64 ;; *) fail_as "$generic" ;; esac
+# On Windows, Git's bash can be an x64 program running on an Arm PC and then says x86_64. Its system name ends in -ARM64 there.
+platform=darwin; bun_name=bun
+if [ "${windows:-false}" = true ]; then
+ platform=windows; bun_name=bun.exe
+ case "$(uname -s)" in *-ARM64) machine=arm64 ;; esac
+fi
+case "$machine" in arm64|aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) fail_as "$generic" ;; esac
 manifest="$checked/release-manifest.json"
 runtime_tail=$(sed -n 's/.*"componentId":"mts-bun-runtime"\(.*\)/\1/p' "$manifest" | sed 's/"componentId".*//' | head -n 1)
-runtime_entry=$(printf '%s\n' "$runtime_tail" | sed -n "s|.*\({[^{}]*\"path\":\"mts-install/sealed-parts/bun/darwin-$arch/bun\"[^{}]*}\).*|\1|p" | head -n 1)
+runtime_entry=$(printf '%s\n' "$runtime_tail" | sed -n "s|.*\({[^{}]*\"path\":\"mts-install/sealed-parts/bun/$platform-$arch/$bun_name\"[^{}]*}\).*|\1|p" | head -n 1)
 bun_digest=$(printf '%s\n' "$runtime_entry" | sed -n 's/.*"fileDigest":"\(sha256:[^"]*\)".*/\1/p')
-bun="$release/components/mts-bun-runtime/mts-install/sealed-parts/bun/darwin-$arch/bun"
+bun="$release/components/mts-bun-runtime/mts-install/sealed-parts/bun/$platform-$arch/$bun_name"
 # Mike approved, 15 November 2026 (Event 4295154).
-[ -f "$bun" ] || fail_as "This version of MINDY TimeSaver came without the part it needs to run on this computer. Trying again won't fix this one, but don't worry, we can sort it out. Please open https://install.mindy.build/help and follow the instructions there."
+[ -f "$bun" ] || fail_as "MINDY TimeSaver’s download is missing a part it needs to run on this computer. Please go to https://install.mindy.build/help and follow the instructions there."
 held shasum -a 256 "$bun" >"$tmp/runtime-digest" 2>/dev/null || fail_as "$unsigned"
 [ "sha256:$(sed 's/[[:space:]].*$//' "$tmp/runtime-digest")" = "$bun_digest" ] || fail_as "$unsigned"
 chmod 700 "$bun" 2>"$tmp/chmod.err" || { remember_tool_error "$?" "$tmp/chmod.err"; fail_as "$generic"; }
@@ -890,6 +928,8 @@ registered=$account_plugin
 step='making MINDY TimeSaver available in your apps'
 claude_present=false
 codex_present=false
+# Claude's installer on Windows leaves its folder off the PATH, but Claude Code names its own program for what it runs.
+if [ "${windows:-false}" = true ] && ! command -v claude >/dev/null 2>&1 && [ -n "${CLAUDE_CODE_EXECPATH:-}" ]; then PATH="$PATH:$(dirname "$(cygpath -u "$CLAUDE_CODE_EXECPATH")")"; export PATH; fi
 if command -v claude >/dev/null 2>&1; then claude_present=true; fi
 app_codex=${CODEX_CLI_PATH:-}
 if ! command -v codex >/dev/null 2>&1 && [ -x "$app_codex" ] && [ "${app_codex##*/}" = codex ]; then PATH="$PATH:${app_codex%/codex}"; export PATH; fi

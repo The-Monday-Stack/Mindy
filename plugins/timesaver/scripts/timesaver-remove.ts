@@ -53,6 +53,22 @@ function withoutHookApprovals(before: string): string {
  return after;
 }
 
+// True once removed.json no longer says the removal is incomplete. An unreadable record counts as not finished.
+function removalFinished(removedPath: string): boolean {
+ try { return JSON.parse(readFileSync(removedPath, "utf8")).incomplete !== true; }
+ catch { return false; }
+}
+// Windows only: wait a bounded time for the helper the engine started to finish its deletes.
+function waitForRemovalToFinish(removedPath: string, seconds: number): boolean {
+ for (let waited = 0; waited <= seconds * 4; waited++) {
+  if (removalFinished(removedPath)) return true;
+  Bun.sleepSync(250);
+ }
+ return false;
+}
+
+const REMOVAL_NOT_CONFIRMED = "Sorry, TimeSaver couldn’t confirm that removal finished. Team MINDY can help you check what remains. Please leave the remaining files where they are. Go to https://install.mindy.build/help and follow the instructions there. Sorry this has left you with more to do.";
+
 function run(): void {
  const mode = process.argv[2];
  if (mode !== "keep" && mode !== "delete") throw new Error("Do you want to keep your saved sessions or delete them?");
@@ -62,18 +78,20 @@ function run(): void {
  noLinkedParents(statePath);
  if (info(statePath)?.isSymbolicLink()) throw new Error("TIMESAVER_CLEANUP_LINKED_STATE");
  const removedPath = join(stateRoot, "removed.json");
+ // A finish script left by an earlier removal is never run by this one.
+ if (process.platform === "win32") for (const name of readdirSync(dirname(stateRoot))) if (/^\.timesaver-finish(-[0-9a-f-]{36})?\.ps1$/.test(name)) { try { rmSync(join(dirname(stateRoot), name), { force: true }); } catch { /* a folder with that name is not ours to delete, and nothing runs it */ } }
  const interrupted=join(stateRoot,"remove-transaction.json");
  noLinkedParents(interrupted);
  if(info(interrupted)){
   if(info(interrupted)?.isSymbolicLink())throw new Error("TIMESAVER_CLEANUP_LINKED_STATE");
   const change=JSON.parse(readFileSync(interrupted,"utf8"));
   // Mike approved, 15 November 2026 (Event 4295154).
-  throw new Error(typeof change.help?.failed==="string"?change.help.failed:"TimeSaver could not finish removal safely. Don't stress, keep the remaining files as they are, open https://install.mindy.build/help and follow the instructions there.");
+  throw new Error(typeof change.help?.failed==="string"?change.help.failed:REMOVAL_NOT_CONFIRMED);
  }
 
  const retry = !info(statePath);
  if (retry && (!info(removedPath) || info(removedPath)?.isSymbolicLink() || JSON.parse(readFileSync(removedPath, "utf8")).removed !== true)) {
-  throw new Error("MINDY TimeSaver isn't fully set up on this computer yet. Type /install-mts to finish, then try again.");
+  throw new Error("Sorry, MINDY TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again.");
  }
  // An earlier removal has no install record. Never run the engine again or
  // apply the new answer to kept saves. Only prune known plugin remnants.
@@ -96,7 +114,7 @@ function run(): void {
    if (value.product !== "mts" || value.format !== "mts.connected-folder.v1") throw new Error("TIMESAVER_CLEANUP_INVALID_KEPT_SAVES");
   }
  }
- const targets = [join(content, ".timesaver/settings.local.json")];
+ const targets = [join(content, ".timesaver/settings.local.json"), join(stateRoot, "codex-hooks-ran")];
  const empty = new Set<string>([join(content, ".timesaver"), join(content, "MY-MIND/MY-PERCEPTION"), join(content, "MY-MIND"), ...((retry ? !kept : mode === "delete") ? [content] : [])]);
  if (retry) {
   // Old engines removed their files but left the surrounding folders.
@@ -142,7 +160,9 @@ function run(): void {
  if (info(config)?.isSymbolicLink()) throw new Error("TIMESAVER_CLEANUP_LINKED_CONFIG");
  const configBefore = info(config) ? readFileSync(config, "utf8") : undefined;
  const configAfter = configBefore === undefined ? undefined : withoutHookApprovals(configBefore);
- const removed = retry ? undefined : Bun.spawnSync(["/bin/sh", join(import.meta.dir, "bun-runtime.sh"), "timesaver-install/runtime/remove.ts", mode], { stdout: "pipe", stderr: "pipe" });
+ // Windows has no /bin/sh for Bun to start. Git's own sh is on the PATH of the shell that ran this command.
+ const sh = process.platform === "win32" ? "sh" : "/bin/sh";
+ const removed = retry ? undefined : Bun.spawnSync([sh, join(import.meta.dir, "bun-runtime.sh"), "timesaver-install/runtime/remove.ts", mode], { stdout: "pipe", stderr: "pipe" });
  if (removed && removed.exitCode !== 0) {
   process.stdout.write(removed.stdout); process.stderr.write(removed.stderr); process.exit(removed.exitCode || 1);
  }
@@ -153,7 +173,10 @@ function run(): void {
   try { action(); }
   catch (error) { cleanupComplete = false; process.stderr.write(`TIMESAVER_CLEANUP: ${(error as Error).message}\n`); }
  }
- if (removed) { process.stdout.write(removed.stdout); process.stderr.write(removed.stderr); }
+ // On Windows the engine can hand its last deletes to a helper that runs after it exits. Its "removed" outcome is not
+ // shown until the PC holds what that sentence says, so it is held back here and shown once the removal record is complete.
+ const holdOutcome = process.platform === "win32" && !!removed && !removalFinished(removedPath);
+ if (removed) { if (!holdOutcome) process.stdout.write(removed.stdout); process.stderr.write(removed.stderr); }
  // The app's plugin manager may have edited config during removal. Re-read it
 // now and remove only our approvals from that current version.
  bestEffort(() => {
@@ -166,6 +189,26 @@ function run(): void {
  });
  for (const path of new Set(targets)) bestEffort(() => { noLinkedParents(path); rmSync(path, { recursive: true, force: true }); });
  for (const path of [...empty].sort((a, b) => b.split(sep).length - a.split(sep).length)) bestEffort(() => emptyDirectory(path, path === content || path.startsWith(content + sep) || path === memories || path === dirname(memories)));
+ if (holdOutcome && removed) {
+  // Where the engine could not have the system start its deletes (an ordinary user signed in over the network), it left them as a script
+  // beside the setup folder. This command stays running, so it runs that script now, on the copy of Bun it is running on.
+  // Only the script the current removal record names, and only by the name a removal gives it.
+  let named = "";
+  try { named = String(JSON.parse(readFileSync(join(stateRoot, "remove-transaction.json"), "utf8")).finishScript ?? ""); } catch {}
+  const handed = join(dirname(stateRoot), /^\.timesaver-finish-[0-9a-f-]{36}\.ps1$/.test(named) ? named : "none");
+  if (!removalFinished(removedPath) && info(handed)?.isFile()) Bun.spawnSync([join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", handed], { stdout: "ignore", stderr: "ignore", timeout: 120000 });
+  if (waitForRemovalToFinish(removedPath, 60)) process.stdout.write(removed.stdout);
+  else {
+   // The helper has not finished: show the unfinished-removal sentence the removal record carries, never "removed".
+   cleanupComplete = false;
+   let unfinished = "";
+   try { unfinished = JSON.parse(readFileSync(removedPath, "utf8")).help?.cleanup ?? ""; } catch {}
+   if (!unfinished) { try { unfinished = JSON.parse(readFileSync(join(stateRoot, "remove-transaction.json"), "utf8")).help?.cleanup ?? ""; } catch {} }
+   process.stdout.write(String(removed.stdout).split("\n")[0] + "\n" + (unfinished || REMOVAL_NOT_CONFIRMED) + "\n");
+   process.stderr.write("TIMESAVER_CLEANUP_INCOMPLETE\n");
+   process.exit(1);
+  }
+ }
  // Path-free, internal result for the skill's conditional closing sentence.
  process.stderr.write(cleanupComplete ? "TIMESAVER_CLEANUP_COMPLETE\n" : "TIMESAVER_CLEANUP_INCOMPLETE\n");
  if (retry) process.stdout.write(cleanupComplete

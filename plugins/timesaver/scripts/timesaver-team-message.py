@@ -18,8 +18,8 @@ SENT = 'Your message has been sent to Team MINDY.'
 DUPLICATE = 'Your message was already sent to Team MINDY.'
 UNREACHABLE = "Your message hasn't reached us yet, because MINDY TimeSaver couldn't get through just now. Check you're online - your words are kept right here."
 ALLOW_DOMAIN = "This chat isn't allowed to reach us yet, so your message hasn't been sent. Open Settings, then Capabilities, and add gate.mindy.build under Additional allowed domains."
-NO_INSTALL_NUMBER = "MINDY TimeSaver couldn't read this install's number from the connected folder, so your message hasn't been sent. Click the </> button, choose This computer and type /install-mts there. Then come back to this chat."
-NOT_HERE = "MINDY TimeSaver can't send your message from this chat. Click the </> button, choose This computer and type /mindyteam there."
+NO_INSTALL_NUMBER = "Sorry, MINDY TimeSaver couldn’t send your message because this chat couldn’t read the information it needs. Please open a Claude chat that runs on this computer and type /install-mts to repair TimeSaver. Then type /mindyteam there and use the message below."
+NOT_HERE = "Sorry, MINDY TimeSaver couldn’t send your message from this chat. Please open a Claude chat that runs on this computer and type /mindyteam there. You can use the message below."
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -57,13 +57,17 @@ def without_codes(text, code=''):
 
 
 def failure(reason, message, code):
+    retry = '' if reason in (NOT_HERE, NO_INSTALL_NUMBER) else ' Type /mindyteam again to try again.'
     reason = ' '.join(without_codes(reason, code).splitlines())
-    print(reason + ('' if message is None else ' Your message: ' + json.dumps(without_codes(message, code), ensure_ascii=False) + '.') + ' Type /mindyteam again to try again. '+ 'If /mindyteam does not work, open https://install.mindy.build/help and follow the instructions there.')
+    quoted_message = '' if message is None else ' Your message: ' + json.dumps(without_codes(message, code), ensure_ascii=False) + '.'
+    print(reason + quoted_message + retry + ' ' + 'If /mindyteam does not work, open https://install.mindy.build/help and follow the instructions there.')
     return 1
 
 
 def connected_install_number(root):
-    """Read the copy refreshed from the Mac's canonical install number."""
+    """Read the copy refreshed from the Mac's canonical install number. Only the
+    timesaver folder in the home folder holds one; a moved saves folder never
+    does, so its person sends from This computer instead."""
     if not root or not os.path.isabs(root) or not os.path.isdir(root):
         raise NotHere()
     try:
@@ -75,6 +79,8 @@ def connected_install_number(root):
         raise NotHere()
     try:
         descriptor = os.open(os.path.join(root, '.timesaver', 'install-number'), os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise NotHere()
     except OSError:
         raise NoInstallNumber()
     try:

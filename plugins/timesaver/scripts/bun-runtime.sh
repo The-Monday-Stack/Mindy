@@ -2,7 +2,7 @@
 set -eu
 
 # Mike approved, 15 November 2026 (Event 4295154).
-[ -n "${HOME:-}" ] || { printf '%s\n' "MINDY TimeSaver couldn't find your home folder on this computer, so it stopped there. Don't worry, here's what to do - start a new session and try again, and if you see this again, open https://install.mindy.build/help and follow the instructions there." >&2; exit 1; }
+[ -n "${HOME:-}" ] || { printf '%s\n' "Sorry, MINDY TimeSaver couldn’t find your home folder, so it stopped before it could run. Please start a new session and try again. If you see this message again, go to https://install.mindy.build/help and follow the instructions there." >&2; exit 1; }
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export MTS_PRODUCT=mts
@@ -12,9 +12,49 @@ export MTS_RUNTIME_SCRATCH_DIR="${MTS_RUNTIME_SCRATCH_DIR:-$MTS_STATE_ROOT/runti
 bun="$MTS_STATE_ROOT/bin/bun"
 session_start=false
 case "${1:-}" in session-start.ts|*/session-start.ts) session_start=true ;; esac
+# Codex runs this session start only while it trusts TimeSaver's hooks. Before
+# anything below can stop it, note that it ran, for which chat and when, so
+# timesaver-install/runtime/codex-hooks-check.ts can tell when the hooks stopped.
+# Codex sets PLUGIN_ROOT for its hooks and no CLAUDE_PROJECT_DIR, which Claude Code sets.
+# Only small shell tools run here, and nothing here can stop the session start.
+codex_session_start=false
+codex_input=
+note_codex_session_start() {
+ [ -d "$MTS_STATE_ROOT" ] && [ ! -L "$MTS_STATE_ROOT" ] || return 0
+ # Removal leaves removed.json after Keep and Delete, and remove-transaction.json while it runs.
+ # Nothing reads the note then, and setting TimeSaver up again clears both.
+ for codex_removal in removed.json remove-transaction.json; do
+  [ ! -e "$MTS_STATE_ROOT/$codex_removal" ] && [ ! -L "$MTS_STATE_ROOT/$codex_removal" ] || return 0
+ done
+ codex_ran="$MTS_STATE_ROOT/codex-hooks-ran"
+ (umask 077 && mkdir -p "$codex_ran") 2>/dev/null && [ ! -L "$codex_ran" ] || return 0
+ # Codex gives the chat's id as session_id in the hook's input.
+ codex_chat=$(printf '%s' "$codex_input" | tr -d '\r\n' | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([0-9A-Fa-f-]*\)".*/\1/p')
+ [ -n "$codex_chat" ] || codex_chat=${CODEX_THREAD_ID:-}
+ codex_chat=$(printf '%s' "$codex_chat" | tr 'A-F' 'a-f')
+ case "$codex_chat" in *[!0-9a-f-]*) codex_chat= ;; ????????-????-????-????-????????????) ;; *) codex_chat= ;; esac
+ # printf, not ":", so a file that cannot be made cannot end a shell such as dash.
+ [ -z "$codex_chat" ] || { printf "" >"$codex_ran/$codex_chat"; } 2>/dev/null || :
+ codex_now=$(date +%s 2>/dev/null) || codex_now=
+ case "$codex_now" in
+  ''|*[!0-9]*) ;;
+  *) { printf '%s\n' "$codex_now" >"$codex_ran/last-ran.$$" && mv -f "$codex_ran/last-ran.$$" "$codex_ran/last-ran"; } 2>/dev/null || rm -f "$codex_ran/last-ran.$$" 2>/dev/null ;;
+ esac
+ # Forget chats older than 90 days, at most once a day.
+ if [ ! -f "$codex_ran/pruned" ] || [ -n "$(find "$codex_ran/pruned" -mtime +0 2>/dev/null)" ]; then
+  { printf "" >"$codex_ran/pruned"; } 2>/dev/null || :
+  find "$codex_ran" -type f -name '????????-????-????-????-????????????' -mtime +90 -exec rm -f {} + 2>/dev/null
+ fi
+ return 0
+}
+if [ "$session_start" = true ] && [ -n "${PLUGIN_ROOT:-}" ] && [ -z "${CLAUDE_PROJECT_DIR:-}" ]; then
+ codex_session_start=true
+ [ -t 0 ] || codex_input=$(cat 2>/dev/null) || codex_input=
+ note_codex_session_start || :
+fi
 setup_missing() {
  [ "$session_start" != true ] || exit 0
- printf '%s\n' "MINDY TimeSaver isn't fully set up on this computer yet. Type /install-mts to finish, then try again." >&2
+ printf '%s\n' "Sorry, MINDY TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again." >&2
  exit 1
 }
 [ -f "$bun" ] && [ ! -L "$bun" ] && [ -x "$bun" ] || setup_missing
@@ -64,7 +104,7 @@ folder_unreachable() {
 if [ ! -d "$content_root" ]; then folder_unreachable; fi
 if [ ! -r "$content_root/timesaver.json" ]; then
  [ "$session_start" != true ] || exit 0
- printf '%s\n' 'MTS_SAVE_REFUSED' "MINDY TimeSaver needs a quick update before it can do that. Type /install-mts, then try again." >&2
+ printf '%s\n' 'MTS_SAVE_REFUSED' "Sorry, MINDY TimeSaver couldn’t do that because it needs an update. Please type /install-mts to update TimeSaver, then try again." >&2
  exit 1
 fi
 if MTS_CONTENT_ROOT=$(CDPATH= cd -- "$content_root" 2>/dev/null && pwd); then :; else folder_unreachable; fi
@@ -86,7 +126,7 @@ case "${1:-}:${2:-}" in
  timesaver-install/runtime/memory.ts:*) ;;
  *)
 case "${1:-}" in
- timesaver-install/runtime/writer-install.ts|*/person-writer-process.ts|*/privacy.ts|*/session-start.ts|timesaver-install/runtime/claim-events.ts|timesaver-install/runtime/read-memory.ts|timesaver-install/runtime/remove.ts|timesaver-install/runtime/move.ts|timesaver-install/runtime/import-old-memory.ts|timesaver-install/runtime/team-message.ts|MY-MIND/MY-SYSTEM/utilities/mindy-search.ts|MY-MIND/MY-SYSTEM/utilities/claude-chat-keeping.ts|bin/save-failure.ts) ;;
+ timesaver-install/runtime/writer-install.ts|*/person-writer-process.ts|*/privacy.ts|*/session-start.ts|timesaver-install/runtime/codex-hooks-check.ts|timesaver-install/runtime/claim-events.ts|timesaver-install/runtime/read-memory.ts|timesaver-install/runtime/remove.ts|timesaver-install/runtime/move.ts|timesaver-install/runtime/import-old-memory.ts|timesaver-install/runtime/team-message.ts|MY-MIND/MY-SYSTEM/utilities/mindy-search.ts|MY-MIND/MY-SYSTEM/utilities/claude-chat-keeping.ts|bin/save-failure.ts) ;;
  *)
   if [ "${2:-}" = --quote-labels ] && [ "$#" -eq 2 ]; then :; else
    case "${1:-}" in
@@ -119,5 +159,7 @@ case "${1:-}" in
   exec "$bun" "$@" ;;
  MY-MIND/MY-SYSTEM/utilities/transcript.ts)
   exec "$bun" timesaver-install/runtime/privacy.ts save-run "$@" ;;
- *) exec "$bun" "$@" ;;
 esac
+# A Codex session start gets the same input Codex gave this launcher.
+if [ "$codex_session_start" = true ]; then printf '%s' "$codex_input" | "$bun" "$@"; exit $?; fi
+exec "$bun" "$@"
