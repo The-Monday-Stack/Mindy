@@ -23,37 +23,41 @@ start_mindy_capital="$(printf '%s' "$start_mindy" | cut -c 1 | tr '[:lower:]' '[
 # other words. "MINDY has already been sent the details" is printed only when MINDY's download server
 # took the stop report; otherwise the unreachable message or the not-taken ending is printed instead.
 no_code_message="This needs your MINDY access code, which came in the message with your install steps. $start_mindy_capital, a space and your code, all on one line."
-not_issued_message="That looks like a MINDY TimeSaver code. The two products have different codes, so nothing was installed. $start_mindy_capital with your Build With Mindy access code."
-not_active_message="This access code has been switched off, so it can't install Build With Mindy any more. You've typed it right - it's the code itself that isn't active. We have the details, so we can see what happened. If you've got a newer code, $start_mindy with that one, and if not, message the BWM group and let us know."
-different_code_message="This computer already has a different MINDY access code saved, and MINDY uses one code per computer. We have the details, so we can see what happened. $start_mindy_capital with that earlier code, and if you can't find it, don't stress - message the BWM group and let us know."
-unsigned_message="This install package is not a signed MINDY release, so setup stopped before installing anything, to keep this computer safe. We have the details, so we can see what happened. Check you're on your usual internet connection, then $start_mindy with your access code again."
-too_many_message="Too many tries from this internet connection in the last minute, so MINDY's setup server is pausing for a moment. Wait a minute, then $start_mindy with your access code again."
-unreachable_message="Setup could not reach MINDY's setup server, so we could not receive the details. Check you are online, then $start_mindy with your access code again."
+not_issued_message="Sorry, setup couldn’t use that code. It looks like a MINDY TimeSaver code, and the two products use different codes. Nothing was installed. $start_mindy_capital with your Build With Mindy access code, please."
+not_active_message="Sorry, this access code is no longer active, so setup couldn’t install Build With Mindy. We have the details and can check what happened. If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group and let us know."
+different_code_message="Sorry, this computer already has a different MINDY access code saved. MINDY uses one code per computer. We have the details and can check what happened. $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
+unsigned_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We have the details and can check what happened. Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
+too_many_message="Sorry, MINDY’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy with your access code again."
+unreachable_message="Sorry, setup couldn’t reach MINDY’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy with your access code again."
 # The three causes above that say we have the details, for when their details did not reach us: the
 # same fixed words for the cause, an ending that says we did not receive the details, and the next step
 # that fits the cause. A code that is no longer active cannot work on a retry, so that member is told
 # to message us in the group, as the different-code stop does, instead of being told to try again.
-not_active_unsent_message="This MINDY access code is no longer active, so it cannot install Build With Mindy. We could not receive the details, so message the BWM group and let us know what happened."
-different_code_unsent_message="This computer already has a different MINDY access code saved, and MINDY uses one code per computer. We could not receive the details. $start_mindy_capital with that earlier code, and if you can't find it, don't stress - message the BWM group and let us know."
-unsigned_unsent_message="This install package is not a signed MINDY release, so setup stopped before installing anything, to keep this computer safe. We could not receive the details. Check you're on your usual internet connection, then $start_mindy with your access code again."
+not_active_unsent_message="Sorry, this access code is no longer active, so setup couldn’t install Build With Mindy. We couldn’t receive the details. Please message the BWM group and tell us what happened."
+different_code_unsent_message="Sorry, this computer already has a different MINDY access code saved. MINDY uses one code per computer. We couldn’t receive the details. $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
+unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
 # Any other stop is setup's own sentence for the step, "Setup stopped while <step>.", then at most one
 # line for a cause the member can fix, then one of these two endings. A tool's or the engine's own
 # words are never shown (decision 2245384): they go only to the private stop note and the stop report.
-details_sent_ending="We have the details, so we can see what happened. $start_mindy_capital with your access code to try again."
-details_not_taken_ending="We could not receive the details. Check you are online, then $start_mindy with your access code to try again."
-interrupted_message="Setup stopped because it was interrupted. $start_mindy_capital with your access code to start again."
+details_sent_ending="We have the details and can check what happened. $start_mindy_capital with your access code to try again, please."
+details_not_taken_ending="We couldn’t receive the details. Please check that you’re online, then $start_mindy with your access code to try again."
+interrupted_message="Sorry, setup was interrupted. $start_mindy_capital with your access code to start again, please."
 # The two causes a member can fix themselves, each said only when setup recognises it for certain
 # (fixable_line below). No other cause adds a line.
 no_space_line="There's no space left on this computer, so free some up first."
 no_internet_line="This computer isn't connected to the internet right now."
 
 memory_first_message='Install MINDY TimeSaver first. Add MINDY TimeSaver where you add plugins, and type /install-mts. When it has finished, type /install-bwm with your Build With Mindy code again.'
-chat_unreadable_message='We could not read your code from this chat. Start a new chat and type /install-bwm with your code there.'
-chat_reader_missing_message='MINDY TimeSaver needs repairing before we can read your code. Type /install-mts, then try /install-bwm again.'
+chat_unreadable_message='Sorry, we couldn’t read your code from this chat. Please start a new chat and type /install-bwm with your code there.'
+chat_reader_missing_message='Sorry, we couldn’t read your code because MINDY TimeSaver needs repairing. Please type /install-mts to repair TimeSaver, then try /install-bwm again.'
 # A chosen update, repair or add-app step asks for the code alone: typing /install-bwm again would only
 # bring back the already-installed sentence and the choice.
 chosen_no_code_message='This needs your MINDY access code, which came in the message with your install steps. Type your code on its own and send it.'
-chosen_not_a_code_message="This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then send it on its own."
+chosen_not_a_code_message="Sorry, setup couldn’t use that code. Please copy the full MINDY access code from the message it came in and send it on its own."
+windows_not_yet_message="Build With Mindy doesn't work on Windows yet, so nothing was installed."
+
+# Windows has no /usr/bin/plutil. Say so plainly, before anything is read, written or sent.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) printf '%s\n' "$windows_not_yet_message"; exit 0 ;; esac
 
 # Keep the no-write checks here too for direct calls. The skill performs its own ordinary reads first.
 setup_app=claude-code
@@ -272,7 +276,7 @@ if [ "${1:-}" = --code-from-chat ]; then
      else printf '%s\n' "$no_code_message"; exit 0; fi ;;
   3) printf '%s\n' "$chat_reader_missing_message"; exit 0 ;;
   # The newest code given is not a code: nothing is sent, and no earlier code is used in its place.
-  4) if [ -n "$chosen_action" ]; then printf '%s\n' "$chosen_not_a_code_message"; else printf '%s\n' "This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then $start_mindy with it."; fi; exit 0 ;;
+  4) if [ -n "$chosen_action" ]; then printf '%s\n' "$chosen_not_a_code_message"; else printf '%s\n' "Sorry, setup couldn’t use that code. Please copy the full MINDY access code from the message it came in, then $start_mindy with it."; fi; exit 0 ;;
   *) printf '%s\n' "$chat_unreadable_message"; exit 0 ;;
  esac
 elif [ "${1:-}" = --code-on-stdin ]; then
@@ -283,15 +287,15 @@ fi
 if [ -z "$code" ]; then printf '%s\n' "$no_code_message"; exit 0; fi
 # Keep every existing typed-code sentence. Saved-code stops identify the saved code and retry without it.
 if [ "$saved_code_used" = true ]; then
- not_issued_message="The access code saved on this computer can't install Build With Mindy, so nothing was installed. If you've got a newer Build With Mindy code, $start_mindy with that one, and if not, message the BWM group and let us know."
- not_active_message="The access code saved on this computer has been switched off, so it can't install Build With Mindy any more. We have the details, so we can see what happened. If you've got a newer code, $start_mindy with that one, and if not, message the BWM group and let us know."
- unsigned_message="This install package is not a signed MINDY release, so setup stopped before installing anything, to keep this computer safe. We have the details, so we can see what happened. Check you're on your usual internet connection, then $start_mindy and choose the same step again."
- too_many_message="Too many tries from this internet connection in the last minute, so MINDY's setup server is pausing for a moment. Wait a minute, then $start_mindy and choose the same step again."
- unreachable_message="Setup could not reach MINDY's setup server, so we could not receive the details. Check you are online, then $start_mindy and choose the same step again."
- unsigned_unsent_message="This install package is not a signed MINDY release, so setup stopped before installing anything, to keep this computer safe. We could not receive the details. Check you're on your usual internet connection, then $start_mindy and choose the same step again."
- details_sent_ending="We have the details, so we can see what happened. $start_mindy_capital and choose the same step again."
- details_not_taken_ending="We could not receive the details. Check you are online, then $start_mindy and choose the same step again."
- interrupted_message="Setup stopped because it was interrupted. $start_mindy_capital and choose the same step again."
+ not_issued_message="Sorry, the saved access code couldn’t install Build With Mindy. Nothing was installed. If you have a newer Build With Mindy code, please $start_mindy with it. Otherwise, message the BWM group for help."
+ not_active_message="Sorry, the saved access code is no longer active, so setup couldn’t install Build With Mindy. We have the details and can check what happened. If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group for help."
+ unsigned_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We have the details and can check what happened. Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
+ too_many_message="Sorry, MINDY’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy and choose the same step again."
+ unreachable_message="Sorry, setup couldn’t reach MINDY’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy and choose the same step again."
+ unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
+ details_sent_ending="We have the details and can check what happened. $start_mindy_capital and choose the same step again, please."
+ details_not_taken_ending="We couldn’t receive the details. Please check that you’re online, then $start_mindy and choose the same step again."
+ interrupted_message="Sorry, setup was interrupted. $start_mindy_capital and choose the same step again, please."
 fi
 exec 2>/dev/null
 
@@ -802,7 +806,7 @@ fixable_line() {
 # stopped_line <what send_stop_report returned>
 stopped_line() {
 	fixable=$(fixable_line "$1")
-	printf '%s\n' "Setup stopped while $step.${fixable:+ $fixable}"
+	printf '%s\n' "Sorry, setup stopped while $step.${fixable:+ $fixable}"
 }
 
 # Tells the member, in one of the decided messages and nothing else, what stopped setup, chosen by
@@ -832,15 +836,15 @@ stopped_line() {
 # disk_stop_line <what send_stop_report returned>
 disk_stop_line() {
 	if [ "$1" = 0 ] && [ -n "$active_version" ]; then
-		disk_existing_sent_sentence="Setup stopped because it could not confirm that this disk can be used for Build With Mindy. Trying again will not help. The Build With Mindy you already have was not changed, so you can keep using it. We have the details, so we can see what happened. You don't need to do anything: we will message you."
+		disk_existing_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. You can keep using your current Build With Mindy installation. We have the details and will message you. Sorry setup has stopped here."
 		printf '%s\n' "$disk_existing_sent_sentence"
 	elif [ "$1" = 0 ]; then
-		disk_fresh_sent_sentence="Setup stopped because it could not confirm that this disk can be used for Build With Mindy. Trying again will not help. We have the details, so we can see what happened. You don't need to do anything: we will message you."
+		disk_fresh_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. We have the details and will message you. Sorry setup has stopped here."
 		printf '%s\n' "$disk_fresh_sent_sentence"
 	elif [ -n "$active_version" ]; then
-		printf '%s\n' "Setup stopped because it could not confirm that this disk can be used for Build With Mindy. Trying again will not help. The Build With Mindy you already have was not changed, so you can keep using it. We could not receive the details. Check you are online, then start a new chat, type /bwmteam and tell us setup stopped at the disk check."
+		printf '%s\n' "Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. You can keep using your current Build With Mindy installation. We couldn’t receive the details. Please check that you’re online, then type /bwmteam in a new chat and tell us setup stopped at the disk check. Sorry this has left you with more to do."
 	else
-		disk_fresh_unsent_sentence="Setup stopped because it could not confirm that this disk can be used for Build With Mindy. Trying again will not help. We could not receive the details. Check you are online, then message Mike and tell him setup stopped at the disk check."
+		disk_fresh_unsent_sentence="Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. We couldn’t receive the details. Please check that you’re online, then message Mike and tell him setup stopped at the disk check. Sorry this has left you with more to do."
 		printf '%s\n' "$disk_fresh_unsent_sentence"
 	fi
 }
@@ -1533,6 +1537,9 @@ fi
 if [ "$action" = update ]; then
  printf '%s\n' 'I updated MINDY. Close any Claude Code or ChatGPT chats opened before this update, then start a new one and follow the next steps below.'
 fi
+# The lay's sentences about a member's own skill that won't start as a command (home-runtime-lay.ts, an
+# engine from before them prints none). Each is a member line, relayed with the others.
+sed -n 's/^MINDY_MEMBER_SKILL_NOTE //p' "$lay" 2>/dev/null || true
 # The engine's receipt says "codexPet":"placed" when MINDY's Codex pet is in the member's pets (an engine
 # from before the pet says nothing). The /install-bwm skill tells the member only when this line is printed.
 if grep -q '"codexPet":"placed"' "$install" 2>/dev/null; then printf '%s\n' "MINDY's Codex pet is in place."; fi
