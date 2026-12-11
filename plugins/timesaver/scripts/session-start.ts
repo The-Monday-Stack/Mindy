@@ -2,7 +2,9 @@
 import { appendFileSync, existsSync, openSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-
+const CODEX_CAPTURE_STARTER = "$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; Start-Process -FilePath 'powershell.exe' -ArgumentList ($env:MTS_WORKER_LINE.Substring('powershell.exe '.Length)) -WindowStyle Hidden";
+const WINDOWS_START_FAILURE = "Windows would not start it";
+const STARTER_STDERR_LOG_BYTES = 4 * 1024;
 const WORKER_ENVIRONMENT_NAMES = [
 	"HOME", "PATH", "TMPDIR", "TEMP", "TMP", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
 	"MTS_PRODUCT", "MTS_CONTENT_ROOT", "MTS_STATE_ROOT", "MTS_RUNTIME_SCRATCH_DIR",
@@ -25,32 +27,51 @@ export function buildMtsWorkerEnvironment(source: NodeJS.ProcessEnv = process.en
 // %USERPROFILE% in it included), and then runs the worker with its output appended to the worker's logs. A launch that
 // cannot work, or that fails after WMI has said yes, leaves a line in the worker's error log, and a launch that cannot
 // work before WMI is asked falls back to the plain spawn.
-function startOutsideSessionOnWindows(name: string, entrypoint: string, logRoot: string, env: Record<string, string>): boolean {
+function startOutsideSessionOnWindows(name: string, entrypoint: string, logRoot: string, env: Record<string, string>, captureArgs?: string[]): boolean {
 	const out = join(logRoot, `${name}.log`), err = join(logRoot, `${name}-error.log`);
 	const trace = (why: string) => { try { appendFileSync(err, `${new Date().toISOString()} TimeSaver could not start ${name} outside the session: ${why}\n`); } catch {} };
-	if (!existsSync(process.execPath) || !existsSync(entrypoint)) { trace("a file it needs was not found"); return false; }
+	const traceStarterFailure = (why: string) => trace(`${WINDOWS_START_FAILURE} (${why})`);
+	const traceBeforeStart = captureArgs ? traceStarterFailure : trace;
+	if (!existsSync(process.execPath) || !existsSync(entrypoint)) { traceBeforeStart("a file it needs was not found"); return false; }
 	const quote = (value: string) => `'${value.replace(/['\u2018-\u201B]/g, mark => mark + mark)}'`;
 	const resend = name === "save-failures" ? " --resend" : "";
+	// The shell handles the existing log redirection. Only Bun reads the capture arguments and passes them as argv.
+	const captureLauncher = "const child = Bun.spawn([process.execPath, process.env.MTS_WORKER_ENTRY, ...JSON.parse(process.env.MTS_WORKER_ARGS)], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' }); process.exit(await child.exited);";
+	const workerCommand = captureArgs ? `-e "${captureLauncher}"` : `"%MTS_WORKER_ENTRY%"${resend}`;
+	const command = `/d /s /c ""%MTS_WORKER_EXE%" ${workerCommand} >> "%MTS_WORKER_OUT%" 2>> "%MTS_WORKER_ERR%""`;
 	const script = [
+		`$ProgressPreference = 'SilentlyContinue'`,
 		`$ErrorActionPreference = 'Stop'`,
 		`try {`,
 		...Object.entries(env).filter(([key]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)).map(([key, value]) => ` $env:${key} = ${quote(value)}`),
 		` $env:MTS_WORKER_EXE = ${quote(process.execPath)}; $env:MTS_WORKER_ENTRY = ${quote(entrypoint)}; $env:MTS_WORKER_OUT = ${quote(out)}; $env:MTS_WORKER_ERR = ${quote(err)}`,
-		` Start-Process -FilePath $env:ComSpec -ArgumentList '/d /s /c ""%MTS_WORKER_EXE%" "%MTS_WORKER_ENTRY%"${resend} >> "%MTS_WORKER_OUT%" 2>> "%MTS_WORKER_ERR%""' -WindowStyle Hidden -Wait`,
+		...(captureArgs ? [` $env:MTS_WORKER_ARGS = ${quote(JSON.stringify(captureArgs))}`] : []),
+		` Start-Process -FilePath $env:ComSpec -ArgumentList ${quote(command)} -WindowStyle Hidden -Wait`,
 		`} catch { Add-Content -LiteralPath ${quote(err)} -Value ((Get-Date).ToString('o') + ' TimeSaver could not start ${name} outside the session: ' + $_.Exception.Message) }`,
 	].join("\n");
 	const line = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
-	if (line.length > 30000) { trace("its settings were too long to pass on"); return false; }
-	const starter = `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MTS_WORKER_LINE}; if ($r -and $r.ReturnValue -eq 0) { exit 0 } else { exit 1 }`;
+	if (line.length > 30000) { traceBeforeStart("its settings were too long to pass on"); return false; }
+	const starter = `$ProgressPreference = 'SilentlyContinue'; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MTS_WORKER_LINE}; if ($r -and $r.ReturnValue -eq 0) { exit 0 } else { exit 1 }`;
 	try {
-		const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(starter, "utf16le").toString("base64")], { stdio: "ignore", windowsHide: true, timeout: 20000, env: { ...process.env, MTS_WORKER_LINE: line } });
-		if (result.status !== 0) trace("Windows would not start it");
+		const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(captureArgs ? CODEX_CAPTURE_STARTER : starter, "utf16le").toString("base64")], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true, timeout: captureArgs ? 5000 : 20000, env: { ...process.env, MTS_WORKER_LINE: line } });
+		if (result.status !== 0) {
+			// Bound the log excerpt without lowering the subprocess buffer limit, which could stop the starter.
+			const stderr = result.stderr?.subarray(0, STARTER_STDERR_LOG_BYTES).toString("utf8").trimEnd() ?? "";
+			traceStarterFailure(`status=${result.status} signal=${result.signal} error=${result.error?.message ?? ""} stderr=${stderr}`);
+		}
 		return result.status === 0;
-	} catch { trace("Windows would not start it"); return false; }
+	} catch (error) {
+		traceStarterFailure(error instanceof Error ? error.message : String(error));
+		return false;
+	}
 }
 
-function start(name: string, entrypoint: string, logRoot: string, env: Record<string, string>, args: string[] = []): void {
-	if (process.platform === "win32" && startOutsideSessionOnWindows(name, entrypoint, logRoot, env)) return;
+export function start(name: string, entrypoint: string, logRoot: string, env: Record<string, string>, args: string[] = [], windowsCodexCapture = false): void {
+	if (process.platform === "win32") {
+		if (startOutsideSessionOnWindows(name, entrypoint, logRoot, env, windowsCodexCapture ? args : undefined)) return;
+		// The detached fallback can inherit Codex's pipes. Leave the job queued for SessionStart instead.
+		if (windowsCodexCapture) throw new Error(WINDOWS_START_FAILURE);
+	}
 	const output = openSync(join(logRoot, `${name}.log`), "a", 0o600);
 	const error = openSync(join(logRoot, `${name}-error.log`), "a", 0o600);
 	const child = spawn(process.execPath, [entrypoint, ...(name === "save-failures" ? ["--resend"] : args)], { detached: true, stdio: ["ignore", output, error], env });
@@ -61,7 +82,7 @@ function start(name: string, entrypoint: string, logRoot: string, env: Record<st
 if (import.meta.main) {
 	const contentRoot = process.env.MTS_CONTENT_ROOT;
 	const stateRoot = process.env.MTS_STATE_ROOT;
-	if (!contentRoot || !stateRoot) throw new Error("Sorry, MINDY TimeSaver couldn’t find the folders it needs to run. Please type /install-mts to restore them, then start a new session.");
+	if (!contentRoot || !stateRoot) throw new Error("Sorry, MINDy TimeSaver couldn’t find the folders it needs to run. Please type /install-mts to restore them, then start a new session.");
 	const installedParts = join(contentRoot, "timesaver-install");
 	const logRoot = join(stateRoot, "logs");
 	// The resend of kept save failures also starts at the writer adoption exit below, with its log folder made
@@ -142,7 +163,8 @@ if (import.meta.main) {
   // The person is still told once of an earlier failed automatic save. Nothing is sent, and no logs folder
   // or resend is made: the tell needs only the save failures folder.
   const told = await failedAutomaticSaves();
-  process.stdout.write(`${current.message} Tell the person this in one line.\n${told}`);
+  const message = current.message?.replace(/^(?:Mindy|MINDY) TimeSaver\b/, "MINDy TimeSaver");
+  process.stdout.write(`${message} Tell the person this in one line.\n${told}`);
   process.exit(0);
  }
 	const told = await failedAutomaticSaves();

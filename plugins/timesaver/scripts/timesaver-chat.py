@@ -22,21 +22,21 @@ def prepare(data):
         raise ValueError("Sorry, I can’t see your saves folder from this chat yet. Please connect the folder called timesaver, in your home folder, to this chat, then type /mindyend again. I’ll help you find where to do that on your screen.")
     privacy = data['privacy']
     if not isinstance(privacy, dict) or type(privacy.get('off')) is not bool:
-        raise ValueError("Sorry, MINDY TimeSaver couldn’t read your saving setting, so this attempt didn’t save anything. Please type /timesaver-on to reset the setting, then try saving again.")
+        raise ValueError("Sorry, MINDy TimeSaver couldn’t read your saving setting, so this attempt didn’t save anything. Please type /timesaver-on to reset the setting, then try saving again.")
     if privacy['off']:
-        raise ValueError("Sorry, I couldn’t save this session because MINDY TimeSaver is switched off. Please type /timesaver-on to switch it on, then type /mindyend to save this session.")
+        raise ValueError("Sorry, I couldn’t save this session because MINDy TimeSaver is switched off. Please type /timesaver-on to switch it on, then type /mindyend to save this session.")
     session = data['sessionId']
     slug = data['slug']
     if not isinstance(session, str) or not session.strip() or len(session) > 1024:
-        raise ValueError("Sorry, MINDY TimeSaver couldn’t tell which session to save, so this attempt didn’t save anything. Please type /mindyend again in this session. If it happens again, please type /mindyteam and let us know.")
+        raise ValueError("Sorry, MINDy TimeSaver couldn’t tell which session to save, so this attempt didn’t save anything. Please type /mindyend again in this session. If it happens again, please type /mindyteam and let us know.")
     if not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*', slug):
-        raise ValueError("Sorry, MINDY TimeSaver couldn’t give this session a name, so it didn’t save it. Please type /mindyend again.")
+        raise ValueError("Sorry, MINDy TimeSaver couldn’t give this session a name, so it didn’t save it. Please type /mindyend again.")
     entries = data['entries']
     if not entries or sum(e.get('type') == 'summary' for e in entries) != 1:
-        raise ValueError('MINDY TimeSaver needs one summary of the whole session.')
+        raise ValueError('MINDy TimeSaver needs one summary of the whole session.')
     for entry in entries:
         if entry.get('type') not in ['summary', 'observation', 'request', 'decision', 'commitment', 'action'] or not isinstance(entry.get('content'), str) or not entry['content'].strip():
-            raise ValueError("Sorry, MINDY TimeSaver couldn’t get this session ready to save. Please type /mindyend again.")
+            raise ValueError("Sorry, MINDy TimeSaver couldn’t get this session ready to save. Please type /mindyend again.")
     entries = [dict(type=e['type'], content=e['content'].strip()) for e in entries]
     stamp = data['timestamp']
     date = datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00')).astimezone(ZoneInfo(marker['timezone'])).date().isoformat()

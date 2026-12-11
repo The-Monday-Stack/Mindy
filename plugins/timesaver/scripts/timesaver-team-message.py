@@ -13,13 +13,13 @@ import urllib.parse
 import urllib.request
 import uuid
 
-PROMPT = 'What would you like to ask, tell or send Team Mindy?'
-SENT = 'Your message has been sent to Team MINDY.'
-DUPLICATE = 'Your message was already sent to Team MINDY.'
-UNREACHABLE = "Your message hasn't reached us yet, because MINDY TimeSaver couldn't get through just now. Check you're online - your words are kept right here."
+PROMPT = 'What would you like to ask, tell or send Team MINDy?'
+SENT = 'Your message has been sent to Team MINDy.'
+DUPLICATE = 'Your message was already sent to Team MINDy.'
+UNREACHABLE = "Your message hasn't reached us yet, because MINDy TimeSaver couldn't get through just now. Check you're online - your words are kept right here."
 ALLOW_DOMAIN = "This chat isn't allowed to reach us yet, so your message hasn't been sent. Open Settings, then Capabilities, and add gate.mindy.build under Additional allowed domains."
-NO_INSTALL_NUMBER = "Sorry, MINDY TimeSaver couldn’t send your message because this chat couldn’t read the information it needs. Please open a Claude chat that runs on this computer and type /install-mts to repair TimeSaver. Then type /mindyteam there and use the message below."
-NOT_HERE = "Sorry, MINDY TimeSaver couldn’t send your message from this chat. Please open a Claude chat that runs on this computer and type /mindyteam there. You can use the message below."
+NO_INSTALL_NUMBER = "Sorry, MINDy TimeSaver couldn’t send your message because this chat couldn’t read the information it needs. Please open a Claude chat that runs on this computer and type /install-mts to repair TimeSaver. Then type /mindyteam there and use the message below."
+NOT_HERE = "Sorry, MINDy TimeSaver couldn’t send your message from this chat. Please open a Claude chat that runs on this computer and type /mindyteam there. You can use the message below."
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -59,8 +59,8 @@ def without_codes(text, code=''):
 def failure(reason, message, code):
     retry = '' if reason in (NOT_HERE, NO_INSTALL_NUMBER) else ' Type /mindyteam again to try again.'
     reason = ' '.join(without_codes(reason, code).splitlines())
-    quoted_message = '' if message is None else ' Your message: ' + json.dumps(without_codes(message, code), ensure_ascii=False) + '.'
-    print(reason + quoted_message + retry + ' ' + 'If /mindyteam does not work, open https://install.mindy.build/help and follow the instructions there.')
+    unsent = '' if message is None else '\n\nYour message:\n' + without_codes(message, code)
+    print(reason + retry + ' ' + 'If /mindyteam does not work, open https://install.mindy.build/help and follow the instructions there.' + unsent)
     return 1
 
 
@@ -122,7 +122,7 @@ def send(message, install_number):
                 print(DUPLICATE)
                 return 0
             if status in (403, 429) and isinstance(answer, dict) and isinstance(answer.get('error'), str) and answer['error'].strip():
-                return failure(answer['error'].replace('Mindy TimeSaver', 'MINDY TimeSaver'), message, code)
+                return failure(answer['error'].replace('Mindy TimeSaver', 'MINDy TimeSaver').replace('MINDY TimeSaver', 'MINDy TimeSaver'), message, code)
         return failure(UNREACHABLE, message, code)
     except urllib.error.URLError as error:
         if not isinstance(error, urllib.error.HTTPError) and any(text in str(error.reason) for text in ('Tunnel connection failed', '407', '403', 'Forbidden')):

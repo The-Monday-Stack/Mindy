@@ -1,10 +1,10 @@
 {
   "name": "timesaver",
-  "displayName": "MINDY TimeSaver",
-  "description": "MINDY TimeSaver keeps what you asked, decided and did, so your AI can pick up where you left off.",
-  "version": "1.6.1",
+  "displayName": "MINDy TimeSaver",
+  "description": "MINDy TimeSaver keeps what you asked, decided and did, so your AI can pick up where you left off.",
+  "version": "1.7.0",
   "author": {
-    "name": "Mindy"
+    "name": "MINDy"
   },
   "icon": "./assets/mindy.png"
 }

@@ -1,15 +1,15 @@
 {
   "name": "timesaver",
-  "description": "MINDY TimeSaver keeps what you asked, decided and did, so your AI can pick up where you left off.",
-  "version": "1.6.1",
+  "description": "MINDy TimeSaver keeps what you asked, decided and did, so your AI can pick up where you left off.",
+  "version": "1.7.0",
   "author": {
-    "name": "Mindy"
+    "name": "MINDy"
   },
   "skills": "./skills/",
   "hooks": "./hooks/hooks-codex.json",
   "interface": {
-    "displayName": "MINDY TimeSaver",
-    "developerName": "Mindy",
+    "displayName": "MINDy TimeSaver",
+    "developerName": "MINDy",
     "logo": "./assets/mindy.png",
     "composerIcon": "./assets/mindy.png"
   }

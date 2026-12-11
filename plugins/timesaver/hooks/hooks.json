@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.ts\""
+            "command": "echo `# <#` >/dev/null; [ \"${OS-}\" != Windows_NT ] || MSYS2_ARG_CONV_EXCL='*' exec powershell.exe -NoProfile -NonInteractive -EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQAgAD0AIAAnAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAJwA7ACAAJABlAG4AdgA6AFAATABVAEcASQBOAF8AUgBPAE8AVAAgAD0AIAAkAGUAbgB2ADoAQwBMAEEAVQBEAEUAXwBQAEwAVQBHAEkATgBfAFIATwBPAFQAOwAgAHQAcgB5ACAAewAgACQAcwB0AGEAdAB1AHMAIAA9ACAAJgAgACgAWwBTAGMAcgBpAHAAdABCAGwAbwBjAGsAXQA6ADoAQwByAGUAYQB0AGUAKABbAEkATwAuAEYAaQBsAGUAXQA6ADoAUgBlAGEAZABBAGwAbABUAGUAeAB0ACgAWwBJAE8ALgBQAGEAdABoAF0AOgA6AEMAbwBtAGIAaQBuAGUAKAAkAGUAbgB2ADoAUABMAFUARwBJAE4AXwBSAE8ATwBUACwAIAAnAGgAbwBvAGsAcwBcAGMAbwBkAGUAeAAtAHcAaQBuAGQAbwB3AHMALgBwAHMAMQAnACkAKQApACkAIAAnAFMAZQBzAHMAaQBvAG4AUwB0AGEAcgB0ACcAOwAgAGUAeABpAHQAIAAoAFsAaQBuAHQAXQAkAHMAdABhAHQAdQBzACkAIAB9ACAAYwBhAHQAYwBoACAAewAgAGUAeABpAHQAIAAxACAAfQA=; exec sh \"${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.ts\" #> > $null; $ProgressPreference = 'SilentlyContinue'; $env:PLUGIN_ROOT = $env:CLAUDE_PLUGIN_ROOT; try { $status = & ([ScriptBlock]::Create([IO.File]::ReadAllText([IO.Path]::Combine($env:PLUGIN_ROOT, 'hooks\\codex-windows.ps1')))) 'SessionStart'; exit ([int]$status) } catch { exit 1 }"
           }
         ]
       }

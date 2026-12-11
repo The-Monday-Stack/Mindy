@@ -6,6 +6,7 @@
         "hooks": [
           {
             "type": "command",
+            "commandWindows": "$ProgressPreference = 'SilentlyContinue'; try { $status = & ([ScriptBlock]::Create([IO.File]::ReadAllText([IO.Path]::Combine($env:PLUGIN_ROOT, 'hooks\\codex-windows.ps1')))) 'SessionStart'; exit ([int]$status) } catch { exit 1 }",
             "command": "sh \"${PLUGIN_ROOT}/scripts/bun-runtime.sh\" \"${PLUGIN_ROOT}/scripts/session-start.ts\""
           }
         ]
@@ -17,6 +18,7 @@
           {
             "type": "command",
             "command": "sh \"${PLUGIN_ROOT}/hooks/codex-precompact.sh\"",
+            "commandWindows": "$ProgressPreference = 'SilentlyContinue'; try { $null = & ([ScriptBlock]::Create([IO.File]::ReadAllText([IO.Path]::Combine($env:PLUGIN_ROOT, 'hooks\\codex-windows.ps1')))) 'PreCompact' } catch {}; exit 0",
             "timeout": 30
           }
         ]

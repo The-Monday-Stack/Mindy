@@ -2,7 +2,7 @@
 set -eu
 
 # Mike approved, 15 November 2026 (Event 4295154).
-[ -n "${HOME:-}" ] || { printf '%s\n' "Sorry, MINDY TimeSaver couldn’t find your home folder, so it stopped before it could run. Please start a new session and try again. If you see this message again, go to https://install.mindy.build/help and follow the instructions there." >&2; exit 1; }
+[ -n "${HOME:-}" ] || { printf '%s\n' "Sorry, MINDy TimeSaver couldn’t find your home folder, so it stopped before it could run. Please start a new session and try again. If you see this message again, go to https://install.mindy.build/help and follow the instructions there." >&2; exit 1; }
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export MTS_PRODUCT=mts
@@ -54,7 +54,7 @@ if [ "$session_start" = true ] && [ -n "${PLUGIN_ROOT:-}" ] && [ -z "${CLAUDE_PR
 fi
 setup_missing() {
  [ "$session_start" != true ] || exit 0
- printf '%s\n' "Sorry, MINDY TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again." >&2
+ printf '%s\n' "Sorry, MINDy TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again." >&2
  exit 1
 }
 [ -f "$bun" ] && [ ! -L "$bun" ] && [ -x "$bun" ] || setup_missing
@@ -98,13 +98,13 @@ folder_place() {
 }
 
 folder_unreachable() {
- printf '%s\n' 'MTS_SAVE_REFUSED' "MINDY TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed." >&2
+ printf '%s\n' 'MTS_SAVE_REFUSED' "MINDy TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed." >&2
  exit 1
 }
 if [ ! -d "$content_root" ]; then folder_unreachable; fi
 if [ ! -r "$content_root/timesaver.json" ]; then
  [ "$session_start" != true ] || exit 0
- printf '%s\n' 'MTS_SAVE_REFUSED' "Sorry, MINDY TimeSaver couldn’t do that because it needs an update. Please type /install-mts to update TimeSaver, then try again." >&2
+ printf '%s\n' 'MTS_SAVE_REFUSED' "Sorry, MINDy TimeSaver couldn’t do that because it needs an update. Please type /install-mts to update TimeSaver, then try again." >&2
  exit 1
 fi
 if MTS_CONTENT_ROOT=$(CDPATH= cd -- "$content_root" 2>/dev/null && pwd); then :; else folder_unreachable; fi

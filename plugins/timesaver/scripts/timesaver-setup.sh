@@ -8,14 +8,17 @@ curl_program=/usr/bin/curl
 
 start='type /install-mts'
 capital="$(printf '%s' "$start" | cut -c 1 | tr '[:lower:]' '[:upper:]')$(printf '%s' "$start" | cut -c 2-)"
-unsigned="This release is missing a signature that MINDY TimeSaver could verify. Setup stopped before installing anything. Please check that you’re on your usual internet connection, then type /install-mts again."
-too_many="MINDY TimeSaver’s install server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start again."
-unreachable="Setup couldn’t reach MINDY TimeSaver’s install server. Please check that you’re online, then $start again."
-stalled_transfer="The download made no progress for 2 minutes, so setup stopped before installing MINDY TimeSaver. Please check that you’re online, then $start again."
-app_stalled="Your app made no progress adding MINDY TimeSaver for 2 minutes. Setup stopped and undid its changes. Please check that you’re online, then $start again."
+unsigned="This release is missing a signature that MINDy TimeSaver could verify. Setup stopped before installing anything. Please check that you’re on your usual internet connection, then type /install-mts again."
+too_many="MINDy TimeSaver’s install server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start again."
+unreachable="Setup couldn’t reach MINDy TimeSaver’s install server. Please check that you’re online, then $start again."
+stalled_transfer="The download made no progress for 2 minutes, so setup stopped before installing MINDy TimeSaver. Please check that you’re online, then $start again."
+app_stalled="Your app made no progress adding MINDy TimeSaver for 2 minutes. Setup stopped and undid its changes. Please check that you’re online, then $start again."
+timeout_retry="Please type /install-mts again. If it stops again, get help at https://install.mindy.build/help."
 interrupted="Setup was interrupted. $capital to start again, please."
 generic="Please type /install-mts to try setting up TimeSaver again."
-update_offer="Would you like me to check for a MINDY TimeSaver update?"
+update_offer="Would you like me to check for a MINDy TimeSaver update?"
+# Deckard's words, 11 December 2026: a repair that put back how the apps find TimeSaver says so.
+registration_repaired="I repaired MINDy TimeSaver so your apps can find it again."
 
 host_ui() {
  origin=$(printf '%s' "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" | tr '[:upper:]' '[:lower:]')
@@ -53,7 +56,7 @@ folder_place() {
  esac
 }
 print_welcome() {
- printf '%s\n' "MINDY TimeSaver is ready. It works in whatever folder you open the app in, and everything goes into one memory. Start a session with /mindyload, and type /mindyend when you finish to save it. TimeSaver saves when you ask it to: simply type /mindyend at the end of a session, or /mindysave to keep the words of a chat. In the ChatGPT app and Codex, it also saves a long chat for you just before the app shortens it, so nothing gets lost. And from what you've saved, it keeps your daily to yearly summaries up to date for you."
+ printf '%s\n' "MINDy TimeSaver is ready. It works in whatever folder you open the app in, and everything goes into one memory. Start a session with /mindyload, and type /mindyend when you finish to save it. TimeSaver saves when you ask it to: simply type /mindyend at the end of a session, or /mindysave to keep the words of a chat. In the ChatGPT app and Codex, it also saves a long chat for you just before the app shortens it, so nothing gets lost. And from what you've saved, it keeps your daily to yearly summaries up to date for you."
 }
 
 # Use the same installed-record/transaction check as setup, with its existing
@@ -93,13 +96,13 @@ Here's what to do right now to immediately save time with your TimeSaver...
 1. Choose at least three of your most important recent sessions where you had ideas and made decisions which you don't want to forget and you want a future AI to know.
 2. Open one of these chats. If typing / there doesn’t show /mindyend, sorry it’s missing. Please go to another chat and come back to this one. If it still doesn’t show, close the app completely and open it again.
 3. Type /mindyend at the bottom of the chat.
-4. Mindy will save every time you asked, decided or did something important to your TimeSaver.
+4. MINDy will save every time you asked, decided or did something important to your TimeSaver.
 5. When you want to pick up that project again, type /mindyload [subject] or /mindyload alone to select a saved session.
 6. Repeat for as many chats and sessions that you want to keep! :)
 
 (And use /mindysearch to find anything in your entire TimeSaver.)
 
-Remember: Mindy TimeSaver gets more valuable the more you use it. So don't forget: When you want to save time by saving time, always /mindyend.
+Remember: MINDy TimeSaver gets more valuable the more you use it. So don't forget: When you want to save time by saving time, always /mindyend.
 MTS_HOW_TO
 }
 read_content_root() {
@@ -138,7 +141,7 @@ if [ "${1:-}" = "--setup-complete" ]; then rm -f "$HOME/.timesaver/setup-progres
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then show_help; exit 0; fi
 if [ "${1:-}" = "--folder-info" ]; then
  read_content_root
- printf '%s\n' "Your saves are $(folder_place). MINDY TimeSaver works with Claude or ChatGPT, with other AIs coming soon. They all read the same memories and build the same context, so you are not locked in to one company. This folder is yours, not any company's. You can move it anywhere, at any time, by asking me."
+ printf '%s\n' "Your saves are $(folder_place). MINDy TimeSaver works with Claude or ChatGPT, with other AIs coming soon. They all read the same memories and build the same context, so you are not locked in to one company. This folder is yours, not any company's. You can move it anywhere, at any time, by asking me."
  exit 0
 fi
 # Do not let variables left by a retired installer reach child programs.
@@ -155,211 +158,349 @@ while [ "$#" -gt 0 ]; do
   --account-plugin) account_plugin=true; shift ;;
   --chosen-action)
    shift; chosen_action=${1:-}
-   [ "$chosen_action" = update ] || { printf '%s\n' 'Type /install-mts to set up MINDY TimeSaver.'; exit 1; }
+   [ "$chosen_action" = update ] || { printf '%s\n' 'Type /install-mts to set up MINDy TimeSaver.'; exit 1; }
    shift ;;
-  *) printf '%s\n' 'Type /install-mts to set up MINDY TimeSaver.'; exit 1 ;;
+  *) printf '%s\n' 'Type /install-mts to set up MINDy TimeSaver.'; exit 1 ;;
  esac
 done
 
 tmp=
 finished=false
 pending_report=
+install_writes=false
+timeout_rollback=false
 last_tool_error=
-step='starting MINDY TimeSaver setup'
+step='starting MINDy TimeSaver setup'
 cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
 # A stop can arrive while a function's output goes to a temporary file, so the
 # stop sentence uses the chat's own output, kept on descriptor 8.
 exec 8>&1
 # The stop record is kept on this computer first. The report to MINDY's install
 # server goes only after the person has their reply (see send_report).
-on_signal() { trap '' HUP INT TERM; finished=true; reason="Sorry, setup stopped while $step. $interrupted"; report_stop "$reason" || :; stop_steps; cleanup 1; printf '%s\n' "$reason" >&8; send_report; exit 1; }
+stop_setup() { trap '' HUP INT TERM; finished=true; report_stop "$1" || :; stop_steps; cleanup 1; printf '%s\n' "$1" >&8; send_report; exit 1; }
+on_signal() { stop_setup "Sorry, setup stopped while $step. $interrupted"; }
 on_exit() { status=$?; stop_steps; if [ "$status" != 0 ] && [ "$finished" = false ]; then report_stop "Sorry, setup stopped while $step. $generic" || :; fi; cleanup "$status"; if [ "$status" != 0 ] && [ "$finished" = false ]; then printf '%s\n' "Sorry, setup stopped while $step. $generic" >&8; send_report; fi; }
 # Interruption is handled from here on.
 trap on_signal HUP INT TERM
 
-# Runs one step of setup's own (a program that starts nothing) in setup's
-# temporary folder, as a recorded step (see Steps below).
+# Release checks also have a two-minute running limit.
+release_check_seconds=120
 held() {
  last_tool_error=
- step_open main || return 1
- step_exec "$tmp" "$@" &
- step_started main
- step_wait main; held_status=$step_status
+ held_limit=0
+ held_activity=$step
+ if [ "$1" = --release-check ]; then shift; held_limit=$release_check_seconds; held_activity='checking that the download comes from MINDy'; fi
+ step_launch main "$held_activity" "$held_limit" "" "$tmp" "$@" || return 1
+ step_wait main
+ held_status=$step_status
  step_end main
+ if [ -f "$step_files.timeout" ]; then step_timed_out "$held_activity" || return 1; fi
  remember_tool_error "$held_status" "$step_files.err" "$step_files.stdout"
  return "$held_status"
 }
 
-# Steps. Every step that can take time runs in the background, so a stop
-# reaches setup at once: the chat reader, a server transfer and its watch, each
-# check of the release, and everything run through the runner below. The shell
-# runs a stop handler only once its foreground command has ended, so a step run
-# in the foreground would hold the stop up.
-#
-# Each step runs in a process group of its own, and setup only ever signals
-# that whole group, never a process by a number it stored: the shell collects
-# an ended process at once, and macOS may then give its number to another
-# program. The step holder below makes the group. It starts the step as the
-# first process of a new group, so the group's number is that process's own,
-# and it never collects that process once it has ended. macOS gives out no
-# number that an ended, uncollected process still has, so the group's number
-# stays this step's for as long as the holder is kept. The holder ignores stop
-# signals and ends only when setup closes the pipe it reads, which setup does
-# only after its last signal to the group. The step's first process reports the
-# step's exit status; the holder reports the group's number.
-#
-# A stop, and the end of a step's first process, send TERM and CONT to what is
-# left in the step's group, wait up to group_grace looks (50 ms apart) for the
-# group to empty, then KILL whatever is left. A program that leaves its group
-# is not ended: Mike decided this is a known limit (Event 2251813).
-#
-# The holder and the step's first process both set the group, as job control
-# does, and macOS can refuse the second of the two once the first has done it.
-# The shell then prints a message, so the holder's own messages go nowhere and
-# the step gets setup's error output back on descriptor 4.
-# The status is published as soon as the command ends. During step_end, the
-# tees ignore TERM so they drain bytes while the remaining writers are ended.
-# The existing group grace bounds that drain even if a writer escaped its group.
-group_grace=100
-step_holder='trap "" HUP INT TERM
-set -m
-( exec 2>&4 4>&-; trap - HUP INT TERM; step_output=$1; shift
-  ( trap "" HUP INT TERM; exec /usr/bin/tee "$step_output.stdout" ) <"$step_output.stdout-pipe" 5>&- 6<&- & stdout_tee=$!
-  ( trap "" HUP INT TERM; exec /usr/bin/tee "$step_output.err" ) <"$step_output.stderr-pipe" 5>&- 6<&- >&2 & stderr_tee=$!
-  cd -- "$1" && shift && "$@" 5>&- 6<&- >"$step_output.stdout-pipe" 2>"$step_output.stderr-pipe"
-  command_status=$?; printf "s%s\n" "$command_status" >&5; wait "$stdout_tee" "$stderr_tee" ) &
-printf "g%s\n" "$!" >&5
-exec <&6 >/dev/null 2>&1 3<&- 4>&- 5>&- 6<&-
-exec /bin/cat'
-step_count=0
-main_files=
-watch_files=
-# Copies what a step's holder reports into files setup reads: the group's
-# number and the step's exit status. It ends once both values are recorded,
-# even if another process still holds the pipe open. No stop signal ends it.
-step_reader() {
- trap '' HUP INT TERM
- while IFS= read -r step_line; do
-  case "$step_line" in g*) printf '%s\n' "${step_line#g}" >"$1.group" ;; s*) printf '%s\n' "${step_line#s}" >"$1.status" ;; esac
-  if [ -f "$1.group" ] && [ -f "$1.status" ]; then break; fi
- done
+step_timed_out() { step_stopped "$1 took too long"; }
+
+step_stopped() {
+ [ "$timeout_rollback" = false ] || return 1
+ stop_reason=$1
+ stop_steps
+ if [ "$install_writes" = false ]; then
+  timeout_result='Nothing was installed.'
+ else
+  timeout_rollback=true
+  # The installer can still be the only thing that has written files.
+  if { [ -f "${state_root:-}/install-transaction.json" ] || [ -f "${state_root:-}/writer/install-change.json" ]; } &&
+   { if command -v rollback_registration >/dev/null 2>&1; then rollback_registration
+     else run_step "$bun" "$installer" "$release" "$content_root" "$state_root" --rollback >/dev/null 2>&1; fi; }; then
+   timeout_result='Setup undid the changes to your TimeSaver files.'
+  else
+   timeout_result='Setup could not confirm that it restored your TimeSaver files.'
+  fi
+ fi
+ stop_setup "Sorry, MINDy TimeSaver setup stopped because $stop_reason. $timeout_result $timeout_retry"
 }
-# Usage: step_open <main|watch>; then step_exec <folder> <command...> in the
-# background; then step_started <main|watch>. Setup holds the only writing end
-# of the holder's pipe: descriptor 7 for the main step, 4 for the transfer's
-# watch. It also opens the reading end the holder is given (6 for the main
-# step, 5 for the watch) and closes its own copy once the holder has started,
-# so the holder never waits to open it. The step is recorded before anything
-# starts, so a stop at any moment finds it.
+
+# Each step uses the same file-based startup: the supervisor records its
+# process group, then setup gives it permission to run. No named pipes are
+# opened, including for output. Only the background supervisor reads its
+# anonymous pipes, using select so it can also check for a stop or dead parent.
+group_grace=100
+step_start_seconds=5
+perl_program=/usr/bin/perl
+perl_probe_pid=
+
+stop_perl_probe() {
+ [ -n "$perl_probe_pid" ] || return 0
+ kill -KILL "$perl_probe_pid" 2>/dev/null || :
+ wait "$perl_probe_pid" 2>/dev/null || :
+ perl_probe_pid=
+}
+
+setup_perl_works() {
+ [ -x "$perl_program" ] || return 1
+ (
+  unset PERL5OPT PERL5LIB PERLLIB
+  # A successful exit alone could come from a launcher that never ran Perl.
+  # Check that it ran our code and can use the clock the supervisor needs.
+  exec "$perl_program" -e 'require Time::HiRes; Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()); exit 42;'
+ ) </dev/null >/dev/null 2>&1 8>&- &
+ perl_probe_pid=$!
+ perl_probe_deadline=$((${SECONDS:-0} + step_start_seconds + 1))
+ perl_probe_looks=0
+ while kill -0 "$perl_probe_pid" 2>/dev/null; do
+  if [ "${SECONDS:-0}" -ge "$perl_probe_deadline" ] || [ "$perl_probe_looks" -ge "$((step_start_seconds * 100))" ]; then
+   stop_perl_probe
+   return 1
+  fi
+  /bin/sleep 0.01
+  perl_probe_looks=$((perl_probe_looks + 1))
+ done
+ perl_probe_status=0
+ wait "$perl_probe_pid" 2>/dev/null || perl_probe_status=$?
+ perl_probe_pid=
+ [ "$perl_probe_status" = 42 ]
+}
+
+step_count=0
+main_files= main_holder=
+watch_files= watch_holder=
+step_supervisor='
+use strict;
+use warnings;
+# Only a timed or still-running step needs the high-resolution clock.
+sub now {
+ require Time::HiRes;
+ return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC());
+}
+
+my ($owner, $files, $limit, $grace, $stall, $directory, @command) = @ARGV;
+my $deadline = $limit ? now() + $limit : 0;
+my $stopping = 0;
+$SIG{$_} = sub { $stopping = 1 } for qw(HUP INT TERM);
+$SIG{PIPE} = q(IGNORE);
+# MSYS can keep the recorded parent number after the parent has been killed.
+my $msys = $^O eq q(msys) || $^O eq q(cygwin);
+sub owner_gone { getppid() != $owner || ($msys && !kill(0, $owner)) }
+sub cancelled { $stopping || owner_gone() || -f "$files.cancel" }
+sub record {
+ my ($name, $value) = @_;
+ open my $file, q(>:raw), "$files.$name" or return;
+ my $written = print {$file} "$value\n";
+ return close($file) && $written;
+}
+exit 1 if cancelled();
+pipe(my $start_read, my $start_write) or die "step start pipe: $!";
+pipe(my $state_read, my $state_write) or die "step status pipe: $!";
+pipe(my $out_read, my $out_write) or die "step output pipe: $!";
+pipe(my $err_read, my $err_write) or die "step error pipe: $!";
+open my $out_copy, q(>:raw), "$files.stdout" or die "step output file: $!";
+open my $err_copy, q(>:raw), "$files.err" or die "step error file: $!";
+binmode STDOUT;
+binmode STDERR;
+
+my $group = fork();
+die "step fork: $!" unless defined $group;
+if ($group == 0) {
+ close $start_write;
+ close $state_read;
+ close $out_read;
+ close $err_read;
+ $SIG{$_} = q(DEFAULT) for qw(HUP INT TERM PIPE);
+ setpgrp(0, 0) or exit(1);
+ syswrite($state_write, "ready\n") or exit(1);
+ my $start;
+ sysread($start_read, $start, 1) && $start eq q(1) or exit(1);
+ close $start_read;
+ open STDIN, q(<), q(/dev/null) or exit(1);
+ open STDOUT, q(>&), $out_write or exit(1);
+ open STDERR, q(>&), $err_write or exit(1);
+ close $out_write;
+ close $err_write;
+ chdir $directory or exit(1);
+ my $result = system { $command[0] } @command;
+ my $status = $result < 0 ? 127 : $result & 127 ? 128 + ($result & 127) : $result >> 8;
+ syswrite($state_write, "$status\n");
+ exit($status);
+}
+
+close $start_read;
+close $state_write;
+close $out_write;
+close $err_write;
+# Perl select takes a bit mask of file descriptors. The pipes below it each
+# have just one reader, so a ready descriptor can be read without blocking.
+my %streams = map { fileno($_) => $_ } ($state_read, $out_read, $err_read);
+my $readable = q();
+vec($readable, $_, 1) = 1 for keys %streams;
+my $state_fd = fileno($state_read);
+my %output = (fileno($out_read) => [$out_copy, \*STDOUT], fileno($err_read) => [$err_copy, \*STDERR]);
+my ($ready, $started, $status, $state) = (0, 0, undef, q());
+my $state_open = 1;
+sub collect {
+ my ($wait) = @_;
+ my $available = $readable;
+ return 0 unless select($available, undef, undef, $wait) > 0;
+ for my $fd (keys %streams) {
+  next unless vec($available, $fd, 1);
+  my $input = $streams{$fd};
+  my $count = sysread($input, my $data, 65536);
+  next unless defined $count;
+  if (!$count) {
+   $state_open = 0 if $fd == $state_fd;
+   delete $streams{$fd};
+   vec($readable, $fd, 1) = 0;
+   close $input;
+   next;
+  }
+  if ($fd == $state_fd) {
+   $state .= $data;
+   while ($state =~ s/\A([^\n]*)\n//) {
+    my $message = $1;
+    if ($message eq q(ready)) { $ready = 1; record(q(group), $group) or $stopping = 1; }
+    elsif ($message =~ /\A[0-9]+\z/) { $status = 0 + $message; }
+   }
+  } else {
+   my ($copy, $stream) = @{$output{$fd}};
+   print {$copy} $data;
+   # The copy is kept even if the app has closed its output.
+   while (length $data) {
+    my $written = syswrite($stream, $data);
+    last unless $written;
+    substr($data, 0, $written, q());
+   }
+  }
+ }
+ return 1;
+}
+while (!defined($status) && $state_open && !cancelled()) {
+ if ($deadline && now() >= $deadline) {
+  record(q(timeout), q(release));
+  last;
+ }
+ last if length($stall) && -f $stall;
+ if ($ready && !$started && -f "$files.start") {
+  $started = syswrite($start_write, q(1)) || 0;
+  close $start_write;
+  last unless $started;
+ }
+ collect($ready && !$started ? 0.002 : 0.05);
+}
+close $start_write unless $started;
+
+# Keep the group leader uncollected until the final signal. Its group number
+# cannot be reused in the meantime. A command that leaves its group is outside
+# this cleanup, as before. On Linux, an uncollected zombie alone counts for
+# kill(0), so ignore zombies when deciding whether there is more to stop.
+sub group_left {
+ return 0 unless kill 0, -$group;
+ return 1 unless $^O eq q(linux);
+ for my $path (glob(q(/proc/[0-9]*/stat))) {
+  my $stat;
+  if (!open($stat, q(<), $path)) { return 1 if -e $path; next; }
+  my $line = <$stat>;
+  return 1 if defined($line) && $line =~ /\) [^ZX] \d+ $group /;
+ }
+ return 0;
+}
+if ($ready) {
+ if (group_left()) {
+  kill q(TERM), -$group;
+  kill q(CONT), -$group;
+  # Short commands normally close the status pipe as they exit.
+  collect(0.002) if %streams;
+  if (group_left()) {
+   # A killed setup cannot do any more work. End its group immediately.
+   my $until = now() + (owner_gone() ? 0 : $grace * 0.05);
+   while (group_left()) {
+    if (now() >= $until) { kill q(KILL), -$group; last; }
+    if (%streams) { collect(0.005); }
+    else { select undef, undef, undef, 0.005; }
+   }
+  }
+ }
+} else {
+ # No permission to start was sent. The child owns no command in this case.
+ kill q(KILL), $group;
+}
+waitpid($group, 0);
+# Drain bytes already written, without waiting for an escaped writer to close.
+if (%streams && collect(0) && %streams) {
+ my $drain_until = now() + 1;
+ while (%streams && now() < $drain_until && collect(0)) {}
+}
+close $out_copy;
+close $err_copy;
+exit(defined($status) ? $status : 1);
+'
+
 step_open() {
  step_count=$((step_count + 1)); step_files="$tmp/step-$step_count"
- fifo_error=$(mkfifo -m 600 "$step_files.out" "$step_files.release" "$step_files.stdout-pipe" "$step_files.stderr-pipe" 2>&1) || { last_tool_error=$fifo_error; return 1; }
- eval "${1}_files=\$step_files ${1}_reader="
- if [ "$1" = main ]; then exec 7<>"$step_files.release" 6<"$step_files.release"; step_release_fd=6
- else exec 4<>"$step_files.release" 5<"$step_files.release"; step_release_fd=5; fi
- step_reader "$step_files" <"$step_files.out" 4>&- 5<&- 6<&- 7>&- 8>&- 9>&- &
- eval "${1}_reader=\$!"
+ eval "${1}_files=\$step_files ${1}_holder="
+ step_start_deadline=$((${SECONDS:-0} + step_start_seconds + 1))
 }
 step_exec() {
- [ "$step_release_fd" = 6 ] || exec 6<&5
- exec 5>"$step_files.out" 4>&2 2>/dev/null 7>&- 8>&- 9>&-
- exec /bin/bash --posix -p -c "$step_holder" timesaver-step "$step_files" "$@"
+ step_limit=$1; step_stall=$2; shift 2
+ unset PERL5OPT PERL5LIB PERLLIB
+ exec "$perl_program" -e "$step_supervisor" -- "$$" "$step_files" "$step_limit" "$group_grace" "$step_stall" "$@" 8>&- 9>&-
+}
+step_launch() {
+ launch_slot=$1; launch_activity=$2; shift 2
+ step_open "$launch_slot"
+ step_exec "$@" &
+ launch_status=0
+ step_started "$launch_slot" || launch_status=$?
+ case "$launch_status" in
+  0) return 0 ;;
+  124) step_timed_out "$launch_activity" || step_cancel "$launch_slot" ;;
+  *) step_stopped "it couldn’t start ${launch_activity#starting }" || step_cancel "$launch_slot" ;;
+ esac
+ return 1
 }
 step_started() {
- # Git's bash keeps a step's holder running after setup lets go of it, so on Windows its number is kept and it is ended with the step.
- if [ "${windows:-false}" = true ]; then eval "${1}_holder=$!"; fi
- if [ "$1" = main ]; then exec 6<&-; else exec 5<&-; fi
-}
-# Waits for a step's first process to end, and leaves its exit status in step_status.
-step_wait() {
- eval "step_reader_pid=\$${1}_reader step_files=\$${1}_files"
- wait "$step_reader_pid" 2>/dev/null || :
- step_status=1
- if [ -f "$step_files.status" ]; then IFS= read -r step_status <"$step_files.status" || step_status=1; fi
- case "$step_status" in ''|*[!0-9]*) step_status=1 ;; esac
-}
-# The step's group number, in step_g. A stop can come as a step starts, so this
-# waits for it, but not for long.
-step_group() {
- step_looks=0
- while :; do
-  step_g=
-  if [ -f "$1.group" ]; then IFS= read -r step_g <"$1.group" || step_g=; fi
-  case "$step_g" in ''|*[!0-9]*) ;; *) return 0 ;; esac
-  [ "$step_looks" -lt 40 ] || return 1
-  /bin/sleep 0.05; step_looks=$((step_looks + 1))
- done
-}
-group_left() {
- kill -0 "-$1" 2>/dev/null || return 1
- # Linux includes an ended, uncollected process in this check. The holder
- # deliberately keeps that process to reserve the group number, but there is
- # nothing to stop once only ended processes remain. Keep the original check
- # on macOS, and keep waiting if Linux process records cannot be read.
- if [ -r /proc/self/stat ]; then
-  group_target=$1
-  for group_proc in /proc/[0-9]*; do
-   case ${group_proc##*/} in *[!0-9]*) continue ;; esac
-   if IFS= read -r group_stat 2>/dev/null <"$group_proc/stat"; then :
-   elif [ ! -d "$group_proc" ]; then continue
-   else return 0
-   fi
-   case $group_stat in *') '*) group_stat=${group_stat##*) } ;; *) return 0 ;; esac
-   set -- $group_stat
-   if [ "$#" -lt 3 ]; then return 0; fi
-   case $3 in ''|*[!0-9]*) return 0 ;; esac
-   if [ "$3" = "$group_target" ]; then
-    case $1 in Z|X) ;; *) return 0 ;; esac
-   fi
-  done
-  return 1
- else return 0
- fi
-}
-# Usage: end_groups <group number...>. Each group's holder is still kept.
-end_groups() {
- [ "$#" -gt 0 ] || return 0
- for end_group in "$@"; do if group_left "$end_group"; then kill -TERM "-$end_group" 2>/dev/null || :; kill -CONT "-$end_group" 2>/dev/null || :; fi; done
- end_looks=0
- while :; do
-  end_left=
-  for end_group in "$@"; do if group_left "$end_group"; then end_left="$end_left $end_group"; fi; done
-  [ -n "$end_left" ] || return 0
-  if [ "$end_looks" -eq "$group_grace" ]; then
-   for end_group in $end_left; do kill -KILL "-$end_group" 2>/dev/null || :; done
+ eval "${1}_holder=\$!"
+ step_start_looks=0
+ while ! step_group "$step_files"; do
+  if [ "${SECONDS:-0}" -ge "$step_start_deadline" ] || [ "$step_start_looks" -ge "$((step_start_seconds * 334))" ]; then
+   return 124
   fi
-  # KILL ends a process at once, unless it cannot be ended at all (one that
-  # belongs to another user, or is stuck in the system). Setup does not wait
-  # for ever for one of those: it stops and says so as it would otherwise.
-  [ "$end_looks" -lt $((group_grace + 20)) ] || return 0
-  /bin/sleep 0.05; end_looks=$((end_looks + 1))
+  kill -0 "$!" 2>/dev/null || return 1
+  # The Mac ships bash 3, whose read builtin has no fractional timeout.
+  /bin/sleep 0.003
+  step_start_looks=$((step_start_looks + 1))
  done
+ : >"$step_files.start"
 }
-# Ends what is left in a step's group and lets its holder go.
+step_group() {
+ step_g=
+ if [ -f "$1.group" ]; then IFS= read -r step_g <"$1.group" || step_g=; fi
+ case "$step_g" in ''|0|*[!0-9]*) return 1 ;; *) return 0 ;; esac
+}
+step_wait() {
+ eval "step_holder_pid=\$${1}_holder step_files=\$${1}_files"
+ step_status=0
+ wait "$step_holder_pid" || step_status=$?
+}
 step_end() {
- eval "step_files=\$${1}_files"
- [ -n "$step_files" ] || return 0
- if step_group "$step_files"; then end_groups "$step_g"; fi
- if [ "${windows:-false}" = true ]; then eval "step_holder_number=\${${1}_holder:-}"; [ -z "$step_holder_number" ] || kill "$step_holder_number" 2>/dev/null || :; fi
- if [ "$1" = main ]; then exec 7>&- 6<&-; main_files=; else exec 4>&- 5<&-; watch_files=; fi
- rm -f "$step_files.out" "$step_files.release" "$step_files.group" "$step_files.status" "$step_files.stdout-pipe" "$step_files.stderr-pipe"
+ eval "step_files=\$${1}_files ${1}_files= ${1}_holder="
 }
-# A stop ends every step that has started, together.
+step_cancel() {
+ eval "step_files=\$${1}_files step_holder_pid=\$${1}_holder"
+ [ -n "$step_files" ] && [ -n "$step_holder_pid" ] || return 0
+ : >"$step_files.cancel"
+ if [ ! -f "$step_files.start" ]; then
+  # A starter can hang before it reaches the supervisor. No permission to
+  # start was given, and closing its anonymous pipe rules out a late start.
+  kill -KILL "$step_holder_pid" 2>/dev/null || :
+ fi
+ wait "$step_holder_pid" 2>/dev/null || :
+ step_end "$1"
+}
+# Stop the watch first. It can no longer flag a completed transfer.
 stop_steps() {
- stop_groups=
- for stop_slot in main watch; do
-  eval "step_files=\$${stop_slot}_files"
-  [ -n "$step_files" ] || continue
-  # A step stopped just as it starts may still be opening its pipe; this open
-  # lets it go on, so its group can be found and ended.
-  exec 3<>"$step_files.out"; exec 3>&-
-  if step_group "$step_files"; then stop_groups="$stop_groups $step_g"; fi
- done
- # Each group number is a single word.
- # shellcheck disable=SC2086
- end_groups $stop_groups
- if [ -n "$main_files" ]; then exec 7>&- 6<&-; main_files=; fi
- if [ -n "$watch_files" ]; then exec 4>&- 5<&-; watch_files=; fi
+ stop_perl_probe
+ step_cancel watch
+ step_cancel main
 }
 
 # The runner. It runs a command, in the step's group, and watches whether that
@@ -497,40 +638,38 @@ owner_runner='
  }, lookMs);
  child.on("exit", status => process.exit(status ?? 1));
 '
-# Usage: run_owned <folder> <watch|hold> <command...>.
+# Usage: run_owned <folder> <watch|hold> <activity> <command...>.
 run_owned() {
- owned_directory=$1; owned_mode=$2; shift 2
+ owned_directory=$1; owned_mode=$2; owned_activity=$3; shift 3
  rm -f "$tmp/app-stalled"
  last_tool_error=
- step_open main || return 1
- step_exec "$tmp" "$bun" -e "$owner_runner" "$owned_directory" "$tmp/app-stalled" "$owned_mode" "$@" &
- step_started main
+ step_launch main "$owned_activity" 0 "" "$tmp" "$bun" -e "$owner_runner" "$owned_directory" "$tmp/app-stalled" "$owned_mode" "$@" || return 1
  step_wait main; owned_status=$step_status
  step_end main
  remember_tool_error "$owned_status" "$step_files.err" "$step_files.stdout"
  return "$owned_status"
 }
 # An app's plugin command, watched for progress.
-run_app_in() { app_directory=$1; shift; run_owned "$app_directory" watch "$@"; }
+run_app_in() { app_directory=$1; shift; run_owned "$app_directory" watch "$step" "$@"; }
 run_app() { run_app_in "$tmp" "$@"; }
 # A step of setup's own that may start processes of its own.
-run_step() { run_owned "$tmp" hold "$@"; }
+run_step() { run_owned "$tmp" hold "$step" "$@"; }
 
-gate_curl() { "${curl_program:-/usr/bin/curl}" "$@"; }
+gate_curl() { exec "${curl_program:-/usr/bin/curl}" "$@"; }
 
 # A server transfer is never stopped for taking long. It is stopped only when
 # not one byte has arrived for 2 minutes, which covers a connection that never
 # gets set up as well as a transfer that stops. 2 minutes is longer than macOS
-# waits for an unanswered connection (75 seconds), so a slow network is left
-# to finish, while a transfer that has stopped cannot hold setup for ever. The
-# watch is a step of its own, and it signals the transfer's group only while
-# setup still keeps that group's holder (see gate_transfer).
+# waits for an unanswered connection (75 seconds), so a slow network is left to
+# finish. The watch marks a stalled transfer. Only its own supervisor signals
+# the transfer's group, whose number it still owns.
 transfer_stall_seconds=120
-transfer_watch='group=$1 output=$2 limit=$3 marker=$4 watched_size=-1 still=0
-while kill -0 "-$group" 2>/dev/null; do
- size=$(wc -c <"$output" 2>/dev/null | tr -d " ") || size=0
+transfer_watch='output=$1 limit=$2 marker=$3 watched_size=-1 still=0
+while :; do
+ size=$(wc -c <"$output" 2>/dev/null) || size=0
+ size=$((size + 0))
  if [ "$size" != "$watched_size" ]; then watched_size=$size; still=0; else still=$((still + 1)); fi
- if [ "$still" -ge "$limit" ]; then : >"$marker"; kill -TERM "-$group" 2>/dev/null; kill -CONT "-$group" 2>/dev/null; exit 0; fi
+ if [ "$still" -ge "$limit" ]; then : >"$marker"; exit 0; fi
  /bin/sleep 1
 done'
 # Usage: gate_transfer <output file> <curl arguments>. curl's -w output is left in "$tmp/transfer-status".
@@ -538,20 +677,15 @@ gate_transfer() {
  last_tool_error=
  transfer_output=$1; shift
  rm -f "$tmp/transfer-stalled"; : >"$transfer_output"
- step_open main || return 1
  # --no-buffer: curl otherwise holds received bytes in its write buffer until
  # it is full or the transfer ends (curl 8.7.1, as macOS ships it), so a slow
  # transfer could look as if no byte had arrived.
- step_exec "$tmp" "${curl_program:-/usr/bin/curl}" --no-buffer -o "$transfer_output" "$@" >"$tmp/transfer-status" 2>/dev/null &
- step_started main
- if step_group "$main_files"; then
-  step_open watch || return 1
-  step_exec "$tmp" /bin/bash --posix -p -c "$transfer_watch" timesaver-watch "$step_g" "$transfer_output" "$transfer_stall_seconds" "$tmp/transfer-stalled" >/dev/null 2>&1 &
-  step_started watch
+ step_launch main 'starting the download' 0 "$tmp/transfer-stalled" "$tmp" "${curl_program:-/usr/bin/curl}" --no-buffer -o "$transfer_output" "$@" >"$tmp/transfer-status" 2>/dev/null || return 1
+ if ! step_launch watch 'starting the check that the download keeps arriving' 0 "" "$tmp" /bin/bash --posix -p -c "$transfer_watch" timesaver-watch "$transfer_output" "$transfer_stall_seconds" "$tmp/transfer-stalled" >/dev/null 2>&1; then
+  step_cancel main; return 1
  fi
  step_wait main; transfer_status=$step_status
- # The watch is ended first: until then, setup keeps the transfer's holder.
- step_end watch
+ step_cancel watch
  step_end main
  remember_tool_error "$transfer_status" "$step_files.err" "$step_files.stdout"
  # curl's own code for a transfer that timed out.
@@ -639,9 +773,28 @@ clean_tool_reason() {
  ' | LC_ALL=C tr -d '\000-\011\013-\037\177' | sed -E \
   -e 's/(Bearer|Basic)[[:space:]]+[^[:space:]]+/\1 [redacted]/g' \
   -e 's/([Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss][_-]?[Cc][Oo][Dd][Ee])[[:space:]]*[:=][[:space:]]*[^ ,;]+/\1=[redacted]/g' \
-  -e 's/[A-Za-z0-9-]{3,32}\.[A-Za-z0-9_-]{40,}/[code removed]/g' \
-  -e 's#([A-Za-z]:[\\/]|[~]?/).*#[path]#' | LC_ALL=C awk '
- { line = substr($0, 1, 400); if (!reason) reason = line; else if (index(line, reason ": ") == 1) reason = line; else if (!index(reason, line)) reason = reason ": " line }
+  -e 's/[A-Za-z0-9-]{3,32}\.[A-Za-z0-9_-]{40,}/[code removed]/g' | LC_ALL=C awk '
+ function path_start(line, i) {
+  for (i = 1; i <= length(line); i++) {
+   if (i > 1 && substr(line, i - 1, 1) ~ /[[:alnum:]_.-]/) continue;
+   if (substr(line, i, 3) ~ /^([\\\/]|~\/|[[:alpha:]]:[\\\/])/) return i;
+  }
+  return 0;
+ }
+ function redact_paths(line, start, separator, redacted) {
+  while ((start = path_start(line))) {
+   redacted = redacted substr(line, 1, start - 1) "[path]";
+   # Folder names can contain punctuation and spaces. Use the last cause separator.
+   for (separator = length(line) - 1; separator > start; separator--) {
+    if (substr(line, separator, 2) == ": ") break;
+   }
+   if (separator <= start) return redacted;
+   redacted = redacted ": ";
+   line = substr(line, separator + 2);
+  }
+  return redacted line;
+ }
+ { line = substr(redact_paths($0), 1, 400); if (!reason) reason = line; else if (index(line, reason ": ") == 1) reason = line; else if (!index(reason, line)) reason = reason ": " line }
  END { printf "%s", reason }
  ' | head -c 400
 }
@@ -657,7 +810,7 @@ report_stop() {
 	note="$stop_root/$report_id.txt"
 	if mkdir -p "$stop_root" 2>/dev/null; then
 		chmod 700 "$home/.timesaver" "$stop_root" 2>/dev/null || :
-		printf 'MINDY TimeSaver setup stop\nTime (UTC): %s\nStep: %s\nReason: %s\n' "$stamp" "$step" "$diagnostic_reason" >"$note" 2>/dev/null || :
+		printf 'MINDy TimeSaver setup stop\nTime (UTC): %s\nStep: %s\nReason: %s\n' "$stamp" "$step" "$diagnostic_reason" >"$note" 2>/dev/null || :
 		chmod 600 "$note" 2>/dev/null || :
 	fi
 	ensure_install_number || return 0
@@ -673,12 +826,23 @@ report_stop() {
 # up. It ends within 15 seconds (curl's own limits) and touches nothing else.
 send_report() {
 	[ -n "$pending_report" ] || return 0
-	(trap '' HUP INT TERM; printf '%s' "$pending_report" | gate_curl -sS --connect-timeout 5 --max-time 10 -H 'Content-Type: application/json' --data-binary @- 'https://gate.mindy.build/mts/setup-stops') </dev/null >/dev/null 2>&1 8>&- &
+	(
+	 trap '' HUP INT TERM
+	 gate_curl -sS --connect-timeout 5 --max-time 10 -H 'Content-Type: application/json' --data-binary @- 'https://gate.mindy.build/mts/setup-stops' <<MTS_STOP_REPORT
+$pending_report
+MTS_STOP_REPORT
+	) >/dev/null 2>&1 8>&- &
 	pending_report=
 }
 fail_as() { finished=true; reason="Sorry, setup stopped while $step. $1"; report_stop "$reason" || :; printf '%s\n' "$reason"; send_report; exit 1; }
 # 28 means not one byte arrived for 2 minutes (see gate_transfer).
 fail_transfer() { if [ "$1" = 28 ]; then fail_as "$stalled_transfer"; fi; fail_as "$unreachable"; }
+
+# A setup stop report would itself write installation data and contact the gate.
+if ! setup_perl_works; then
+ printf '%s\n' 'Sorry, MINDy TimeSaver setup stopped because it couldn’t run Perl, a program it needs. Nothing was installed or changed. Please get help at https://install.mindy.build/help.'
+ exit 1
+fi
 
 installed_version=
 if [ -f "$HOME/.timesaver/install-state.json" ] && [ ! -f "$HOME/.timesaver/install-transaction.json" ]; then
@@ -694,7 +858,7 @@ trap on_exit EXIT
 plugin_root=$({ CDPATH= cd -- "$(dirname "$0")/.." && pwd -P; } 2>"$tmp/plugin-root.err") || { remember_tool_error "$?" "$tmp/plugin-root.err"; fail_as "$generic"; }
 home=${HOME:-}
 [ -n "$home" ] || fail_as "$generic"
-step='checking this computer can run MINDY TimeSaver'
+step='checking this computer can run MINDy TimeSaver'
 [ "$(uname -s)" = Darwin ] || [ "${windows:-false}" = true ] || fail_as 'Setup needs to run on this computer. Click the </> button, choose This computer and run /install-mts there.'
 if [ "${windows:-false}" = true ]; then
  # Git for Windows has no /usr/bin/curl and no shasum. Use the one Windows ships, by its fixed place and not through the
@@ -719,7 +883,7 @@ fi
 step='finding your saves folder'
 read_content_root || fail_as "$generic"
 if [ -x "$home/.timesaver/bin/bun" ] && [ ! -f "$home/.timesaver/install-transaction.json" ] && { [ -f "$home/.timesaver/install-state.json" ] || [ -f "$home/.timesaver/kept-saves.json" ]; }; then
- [ -d "$content_root" ] || fail_as "MINDY TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed."
+ [ -d "$content_root" ] || fail_as "MINDy TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed."
 fi
 state_root="$home/.timesaver"
 # A writer approval pause has installation state, but its original setup is
@@ -744,7 +908,7 @@ if [ "$chosen_action" != update ] && [ "$writer_first_install" = false ] && [ -f
 ensure_install_number || { number_status=$?; [ "$number_status" = 2 ] || fail_as "$generic"; }
 
 packument="$tmp/packument.json"
-step="asking MINDY TimeSaver's install server for the latest release"
+step="asking MINDy TimeSaver's install server for the latest release"
 if gate_transfer "$packument" -sS -H 'Accept: application/json' -w '%{http_code}' 'https://gate.mindy.build/mts'; then status=$(cat "$tmp/transfer-status"); else fail_transfer "$?"; fi
 case "$status" in
 	200) ;;
@@ -766,52 +930,52 @@ if [ "$windows" = true ]; then integrity=$(printf '%s\n' "$entry" | sed -n 's/.*
 case "$integrity" in sha512-*) ;; *) fail_as "$unsigned" ;; esac
 if [ "${chosen_action:-}" = update ] && [ "$version" = "${installed_version:-}" ] && [ "$writer_setup_pending" = false ]; then
  finished=true
- printf '%s\n' "MINDY TimeSaver is already up to date, at version $version, so nothing has changed. You can carry on using it as you are."
+ printf '%s\n' "MINDy TimeSaver is already up to date, at version $version, so nothing has changed. You can carry on using it as you are."
  exit 0
 fi
 
 archive="$tmp/mts.tgz"; archive_suffix=; if [ "$windows" = true ]; then archive_suffix=-windows; fi
-step='installing the MINDY TimeSaver release'
+step='installing the MINDy TimeSaver release'
 if gate_transfer "$archive" -sS -w '%{http_code}' "https://gate.mindy.build/mts/-/mts-$version$archive_suffix.tgz"; then status=$(cat "$tmp/transfer-status"); else fail_transfer "$?"; fi
-[ "$status" = 200 ] || fail_as "MINDY TimeSaver's install server didn't send it just now. Wait a minute, then type /install-mts again."
+[ "$status" = 200 ] || fail_as "MINDy TimeSaver's install server didn't send it just now. Wait a minute, then type /install-mts again."
 step='checking the file matches the release'
 # Each check that reads the whole release runs as a recorded step (see held).
-held shasum -a 512 "$archive" >"$tmp/archive-digest" 2>/dev/null || fail_as "$unsigned"
+held --release-check shasum -a 512 "$archive" >"$tmp/archive-digest" 2>/dev/null || fail_as "$unsigned"
 actual=$(sed 's/[[:space:]].*$//' "$tmp/archive-digest")
 expected=$(printf '%s\n' "${integrity#sha512-}" | openssl base64 -d -A 2>/dev/null | od -An -tx1 | tr -d ' \n')
 [ -n "$actual" ] && [ "$actual" = "$expected" ] || fail_as "$unsigned"
-step='checking the install is a signed MINDY TimeSaver release'
+step='checking the install is a signed MINDy TimeSaver release'
 entries="$tmp/archive-entries"
 details="$tmp/archive-details"
 [ "$(wc -c <"$archive" | tr -d ' ')" -le 262144000 ] || fail_as "$unsigned"
-held tar -tzf "$archive" >"$entries" 2>/dev/null || fail_as "$unsigned"
+held --release-check tar -tzf "$archive" >"$entries" 2>/dev/null || fail_as "$unsigned"
 [ "$(wc -l <"$entries" | tr -d ' ')" -le 1024 ] || fail_as "$unsigned"
 while IFS= read -r archive_entry; do
 	case "$archive_entry" in ''|/*|.|./*|*/./*|*/.|../*|*/../*|*/..|*\\*) fail_as "$unsigned" ;; esac
 done <"$entries"
 # A case-insensitive disk must not let a later path replace an earlier one.
 LC_ALL=C awk '{ name = tolower($0); sub(/\/$/, "", name); if (seen[name]++) exit 1 }' "$entries" || fail_as "$unsigned"
-held tar -tvzf "$archive" >"$details" 2>/dev/null || fail_as "$unsigned"
+held --release-check tar -tvzf "$archive" >"$details" 2>/dev/null || fail_as "$unsigned"
 if grep -Ev '^[-d]' "$details" >/dev/null 2>&1; then fail_as "$unsigned"; fi
 awk '$1 ~ /^-/ { if ($5 !~ /^[0-9]+$/ || $5 > 209715200) exit 1; total += $5; if (total > 629145600) exit 1 }' "$details" || fail_as "$unsigned"
 
 checked="$tmp/checked"
 mkdir -p "$checked"
-held tar -xOf "$archive" package/release/release-signature.json >"$checked/release-signature.json" 2>/dev/null || fail_as "$unsigned"
-held tar -xOf "$archive" package/release/release-signature.sig >"$checked/release-signature.sig" 2>/dev/null || fail_as "$unsigned"
-held tar -xOf "$archive" package/release/release-manifest.json >"$checked/release-manifest.json" 2>/dev/null || fail_as "$unsigned"
+held --release-check tar -xOf "$archive" package/release/release-signature.json >"$checked/release-signature.json" 2>/dev/null || fail_as "$unsigned"
+held --release-check tar -xOf "$archive" package/release/release-signature.sig >"$checked/release-signature.sig" 2>/dev/null || fail_as "$unsigned"
+held --release-check tar -xOf "$archive" package/release/release-manifest.json >"$checked/release-manifest.json" 2>/dev/null || fail_as "$unsigned"
 key="$plugin_root/keys/timesaver-release-signature.pem"
 [ -f "$key" ] || fail_as "$unsigned"
-held openssl dgst -sha256 -verify "$key" -signature "$checked/release-signature.sig" "$checked/release-signature.json" >/dev/null 2>&1 || fail_as "$unsigned"
+held --release-check openssl dgst -sha256 -verify "$key" -signature "$checked/release-signature.sig" "$checked/release-signature.json" >/dev/null 2>&1 || fail_as "$unsigned"
 grep -q '"packageName":"mts"' "$checked/release-signature.json" || fail_as "$unsigned"
 grep -q "\"packageVersion\":\"$version\"" "$checked/release-signature.json" || fail_as "$unsigned"
-held shasum -a 256 "$checked/release-manifest.json" >"$tmp/manifest-digest" 2>/dev/null || fail_as "$unsigned"
+held --release-check shasum -a 256 "$checked/release-manifest.json" >"$tmp/manifest-digest" 2>/dev/null || fail_as "$unsigned"
 manifest_digest=$(sed 's/[[:space:]].*$//' "$tmp/manifest-digest")
 signed_manifest=$(sed -n 's/.*"manifestFileDigest":"sha256:\([^"]*\)".*/\1/p' "$checked/release-signature.json" | head -n 1)
 [ "$manifest_digest" = "$signed_manifest" ] || fail_as "$unsigned"
 
 mkdir -p "$tmp/unpacked"
-held tar -xzf "$archive" -C "$tmp/unpacked" 2>/dev/null || fail_as "$unsigned"
+held --release-check tar -xzf "$archive" -C "$tmp/unpacked" 2>/dev/null || fail_as "$unsigned"
 release="$tmp/unpacked/package/release"
 for control in release-manifest.json release-signature.json release-signature.sig; do
  cmp -s "$checked/$control" "$release/$control" || fail_as "$unsigned"
@@ -832,14 +996,14 @@ runtime_entry=$(printf '%s\n' "$runtime_tail" | sed -n "s|.*\({[^{}]*\"path\":\"
 bun_digest=$(printf '%s\n' "$runtime_entry" | sed -n 's/.*"fileDigest":"\(sha256:[^"]*\)".*/\1/p')
 bun="$release/components/mts-bun-runtime/mts-install/sealed-parts/bun/$platform-$arch/$bun_name"
 # Mike approved, 15 November 2026 (Event 4295154).
-[ -f "$bun" ] || fail_as "MINDY TimeSaver’s download is missing a part it needs to run on this computer. Please go to https://install.mindy.build/help and follow the instructions there."
-held shasum -a 256 "$bun" >"$tmp/runtime-digest" 2>/dev/null || fail_as "$unsigned"
+[ -f "$bun" ] || fail_as "MINDy TimeSaver’s download is missing a part it needs to run on this computer. Please go to https://install.mindy.build/help and follow the instructions there."
+held --release-check shasum -a 256 "$bun" >"$tmp/runtime-digest" 2>/dev/null || fail_as "$unsigned"
 [ "sha256:$(sed 's/[[:space:]].*$//' "$tmp/runtime-digest")" = "$bun_digest" ] || fail_as "$unsigned"
 chmod 700 "$bun" 2>"$tmp/chmod.err" || { remember_tool_error "$?" "$tmp/chmod.err"; fail_as "$generic"; }
 
 # This verifier belongs to setup, not the download. It loads only Bun built-ins.
 # Check every listed component and refuse unlisted release files before source loads.
-if held "$bun" -e '
+if held --release-check "$bun" -e '
  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
  const [release, componentId, firstScript, manifestPath] = process.argv.slice(1);
  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
@@ -892,27 +1056,39 @@ installer="$release/components/mts-engine/mts-install/runtime/install-release.ts
 step='finding your saves folder'
 read_content_root "$bun" || fail_as "$generic"
 if [ ! -f "$state_root/install-transaction.json" ] && { [ -f "$state_root/install-state.json" ] || [ -f "$state_root/kept-saves.json" ]; }; then
- [ -d "$content_root" ] || fail_as "MINDY TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed."
+ [ -d "$content_root" ] || fail_as "MINDy TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed."
 fi
 step='checking the files inside the release'
-# From here every step that runs the release's own code goes through the runner
-# (run_step, run_owned), so a stop ends it and anything it started at once.
-run_step "$bun" "$installer" "$release" "$content_root" "$state_root" --verify-only >/dev/null 2>&1 || fail_as "$unsigned"
-if [ "$chosen_action" != update ] && [ -f "$state_root/install-transaction.json" ]; then
- if run_step "$bun" -e 'const tx = await Bun.file(process.argv[1]).json(); process.exit(tx.changed.some(item => item.destination === process.argv[2] && item.backup !== null) ? 0 : 1);' "$state_root/install-transaction.json" "$state_root/install-state.json"; then repairing=true; fi
+# This reads the release only. The installer paths that can change the home
+# folder below use the runner and the existing rollback rules.
+held --release-check "$bun" "$installer" "$release" "$content_root" "$state_root" --verify-only >/dev/null 2>&1 || fail_as "$unsigned"
+# Keep a copy of the note that tells other apps how to open TimeSaver (mtsMemoryRegistrationPath), before
+# anything below can write it, so a repair can say when it put that note right. A note that cannot be read
+# now is never claimed as repaired.
+registration_note="$home/Library/Application Support/MINDY/memories/timesaver.json"
+registration_was=absent
+if [ -e "$registration_note" ] || [ -L "$registration_note" ]; then
+ registration_was=unread
+ cp -- "$registration_note" "$tmp/registration-before" 2>/dev/null && registration_was=kept
 fi
-run_step "$bun" "$installer" "$release" "$content_root" "$state_root" --rollback-if-present >"$tmp/recovery.json" 2>/dev/null || fail_as "$generic"
+apps_repaired=false
+if [ "$chosen_action" != update ] && [ -f "$state_root/install-transaction.json" ]; then
+ if run_owned "$tmp" hold 'checking for an earlier setup' "$bun" -e 'const tx = await Bun.file(process.argv[1]).json(); process.exit(tx.changed.some(item => item.destination === process.argv[2] && item.backup !== null) ? 0 : 1);' "$state_root/install-transaction.json" "$state_root/install-state.json"; then repairing=true; fi
+fi
+run_owned "$tmp" hold 'checking for an earlier setup' "$bun" "$installer" "$release" "$content_root" "$state_root" --rollback-if-present >"$tmp/recovery.json" 2>/dev/null || fail_as "$generic"
 recovered_current=false
 if grep -q '"recovery":"finalized"' "$tmp/recovery.json"; then
+ install_writes=true
  recovered_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^\"]*\)".*/\1/p' "$state_root/install-state.json" | head -n 1)
  [ "$recovered_version" != "$version" ] || recovered_current=true
 fi
 install_result="$tmp/install.json"
-step='installing MINDY TimeSaver'
+step='installing MINDy TimeSaver'
 had_previous=false
 if [ "$writer_first_install" = false ] && [ -f "$state_root/install-state.json" ]; then had_previous=true; fi
 if [ "$recovered_current" = false ]; then
  run_step "$bun" "$installer" "$release" "$content_root" "$state_root" "$writer_mode" >"$install_result" 2>/dev/null || fail_as "$generic"
+ install_writes=true
 fi
 
 if [ -f "$install_result" ] && grep -q '"writerMessage"' "$install_result"; then
@@ -925,7 +1101,7 @@ app_failed() { app_error=$last_tool_error; app_reason=$generic; [ ! -f "$tmp/app
 installed_marketplace_name='mindy'
 installed_plugin_reference='timesaver@mindy'
 registered=$account_plugin
-step='making MINDY TimeSaver available in your apps'
+step='making MINDy TimeSaver available in your apps'
 claude_present=false
 codex_present=false
 # Claude's installer on Windows leaves its folder off the PATH, but Claude Code names its own program for what it runs.
@@ -985,13 +1161,26 @@ codex_added=false
 claude_enabled=false
 codex_enabled=false
 has_public_plugin() {
+ public_plugin_listed=false
  run_app "$1" plugin list --json >"$tmp/plugins-$1.json" 2>/dev/null || return 1
+ public_plugin_listed=true
  held "$bun" -e '
   const [app, path] = process.argv.slice(1), listing = await Bun.file(path).json();
   const entries = app === "claude" ? listing : listing.installed;
   const prior = Array.isArray(entries) && entries.find(entry => ["timesaver@mindy-memory", "timesaver@timesaver-marketplace"].includes(entry.id ?? entry.pluginId));
   await Bun.write(path + ".restore", prior ? prior.id ?? prior.pluginId : "");
   process.exit(Array.isArray(entries) && entries.some(entry => entry.enabled !== false && (["timesaver@mindy", ...(app === "claude" ? ["timesaver@synced"] : [])].includes(entry.id ?? entry.pluginId)) && (() => { const [major, minor] = String(entry.version ?? "0.0.0").split(".").map(Number); return major > 1 || major === 1 && minor >= 1; })()) ? 0 : 1);
+ ' "$1" "$tmp/plugins-$1.json" >/dev/null 2>&1
+}
+# Read from the app's own list before setup changes anything there: true only when no TimeSaver plugin was
+# on in that app, so putting it back or switching it on is a repair to tell. A list that could not be read,
+# or a TimeSaver plugin that was on but older (an update), claims nothing.
+timesaver_was_off_in() {
+ [ "$public_plugin_listed" = true ] || return 1
+ held "$bun" -e '
+  const [app, path] = process.argv.slice(1), listing = await Bun.file(path).json();
+  const entries = app === "claude" ? listing : listing?.installed;
+  process.exit(Array.isArray(entries) && !entries.some(entry => entry?.enabled !== false && /^(?:timesaver|timecone)@/.test(String(entry?.id ?? entry?.pluginId))) ? 0 : 1);
  ' "$1" "$tmp/plugins-$1.json" >/dev/null 2>&1
 }
 ensure_public_marketplace() {
@@ -1091,6 +1280,8 @@ rollback_registration_commands() {
 
 if [ "$claude_present" = true ] && [ "$account_plugin" = false ]; then
  if ! has_public_plugin claude; then
+  claude_was_off=false
+  if timesaver_was_off_in claude; then claude_was_off=true; fi
   if ! ensure_public_marketplace claude; then app_failed; fi
   if held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.some(row => row.id === "timesaver@mindy") ? 0 : 1);' "$tmp/plugins-claude.json"; then
    if ! run_app_in "$content_root" claude plugin update "$installed_plugin_reference" --scope user >/dev/null 2>&1; then app_failed; fi
@@ -1102,17 +1293,21 @@ if [ "$claude_present" = true ] && [ "$account_plugin" = false ]; then
    if ! run_app_in "$content_root" claude plugin install "$installed_plugin_reference" --scope user >/dev/null 2>&1; then app_failed; fi
    claude_added=true
   fi
+  if [ "$claude_was_off" = true ]; then apps_repaired=true; fi
  fi
  registered=true
 fi
 if [ "$codex_present" = true ]; then
  if ! has_public_plugin codex; then
+  codex_was_off=false
+  if timesaver_was_off_in codex; then codex_was_off=true; fi
   if ! ensure_public_marketplace codex || ! run_app_in "$content_root" codex plugin add "$installed_plugin_reference" --json >/dev/null 2>&1; then app_failed; fi
   if held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.installed.some(row => row.pluginId === "timesaver@mindy") ? 0 : 1);' "$tmp/plugins-codex.json"; then
    if held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.installed.some(row => row.pluginId === "timesaver@mindy" && row.enabled === false) ? 0 : 1);' "$tmp/plugins-codex.json"; then codex_enabled=true; fi
   else
    codex_added=true
   fi
+  if [ "$codex_was_off" = true ]; then apps_repaired=true; fi
  fi
  registered=true
 fi
@@ -1130,14 +1325,24 @@ if [ "${chosen_action:-}" != update ] && [ "$repairing" = false ]; then printf '
 if [ -f "$state_root/memory-note-warning.txt" ]; then cat "$state_root/memory-note-warning.txt"; rm -f "$state_root/memory-note-warning.txt"; fi
 finished=true
 # An update ends here: the welcome and the setup messages are for a first install.
-if [ "${chosen_action:-}" = update ]; then printf '%s\n' "MINDY TimeSaver is now updated to version $version. Start a new session to use the new version."; exit 0; fi
+if [ "${chosen_action:-}" = update ]; then printf '%s\n' "MINDy TimeSaver is now updated to version $version. Start a new session to use the new version."; exit 0; fi
 if [ "$repairing" = true ]; then
- printf '%s\n' "MINDY TimeSaver is already installed $(folder_place)."
+ printf '%s\n' "MINDy TimeSaver is already installed $(folder_place)."
+ # Laying the same signed release again is not a repair to tell. Putting back the note other apps read, or
+ # TimeSaver's plugin where it was missing or off in an app, is.
+ if [ -f "$registration_note" ] && [ ! -L "$registration_note" ]; then
+  case "$registration_was" in
+   absent) apps_repaired=true ;;
+   # Only cmp's 1 (the bytes differ) is a change. A comparison that could not read (2 or more) claims nothing.
+   kept) note_compared=0; cmp -s "$tmp/registration-before" "$registration_note" || note_compared=$?; if [ "$note_compared" = 1 ]; then apps_repaired=true; fi ;;
+  esac
+ fi
+ if [ "$apps_repaired" = true ]; then printf '%s\n' "$registration_repaired"; fi
  show_help
  printf '\n%s\n' "$update_offer"
  exit 0
 fi
-printf '%s\n' "MINDY TimeSaver is now $(folder_place)."
+printf '%s\n' "MINDy TimeSaver is now $(folder_place)."
 print_welcome
 printf '%s\n' "If you need help, type /mindyteam and your message."
 
