@@ -72,7 +72,7 @@ exit $status
 
 Use commas, colons or full stops in every reply to the person. Never use an em dash, including in lists and save confirmations.
 
-Keep search diagnostics internal. If a search reports that a folder is no longer available, relay its sentence using the folder's known place in ordinary words, never its full path. For any other search warning, say: `I couldn't search one of your connected sources just now. Your saved memories are still included.`
+Keep search diagnostics internal. If a search reports that a folder is no longer available, relay its sentence using the folder's known place in ordinary words, never its full path. If a search prints a line that starts `This search couldn't run`, relay that line exactly as printed, once, after the results the search returned. For any other search warning, say: `I couldn't search one of your connected sources just now. Your saved memories are still included.`
 
 # Search
 

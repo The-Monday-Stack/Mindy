@@ -66,7 +66,7 @@ Use these exact tool words:
 
 - Permission title and justification: `Install MINDy TimeSaver on this computer`
 - Tool description and running line: `Installing MINDy TimeSaver on this computer`
-- Finished line, only after exit status zero: `Installed MINDy TimeSaver on this computer.`
+- Finished line, only after exit status zero: `Installed MINDy TimeSaver on this computer.` When setup printed `MINDy TimeSaver is already installed`, the finished line is `Checked MINDy TimeSaver on this computer.` instead, never the installed line.
 
 Before requesting access, obtain `<home>` from host context or one ordinary sandbox command: `printf '%s\n' "$HOME"; command -v claude || :`. Its first line is the home folder; a second line means Claude Code is installed. Keep the returned paths internal.
 
