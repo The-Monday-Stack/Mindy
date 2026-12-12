@@ -19,45 +19,70 @@ if [ -z "${CLAUDECODE:-}" ] && [ -n "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}${CO
 fi
 start_mindy_capital="$(printf '%s' "$start_mindy" | cut -c 1 | tr '[:lower:]' '[:upper:]')$(printf '%s' "$start_mindy" | cut -c 2-)"
 
-# The decided wording (2 October 2026). The member sees exactly one of these when setup stops, and no
-# other words. "MINDY has already been sent the details" is printed only when MINDY's download server
-# took the stop report; otherwise the unreachable message or the not-taken ending is printed instead.
-no_code_message="This needs your MINDY access code, which came in the message with your install steps. $start_mindy_capital, a space and your code, all on one line."
-not_issued_message="Sorry, setup couldn’t use that code. It looks like a MINDY TimeSaver code, and the two products use different codes. Nothing was installed. $start_mindy_capital with your Build With Mindy access code, please."
-not_active_message="Sorry, this access code is no longer active, so setup couldn’t install Build With Mindy. We have the details and can check what happened. If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group and let us know."
-different_code_message="Sorry, this computer already has a different MINDY access code saved. MINDY uses one code per computer. We have the details and can check what happened. $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
-unsigned_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We have the details and can check what happened. Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
-too_many_message="Sorry, MINDY’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy with your access code again."
-unreachable_message="Sorry, setup couldn’t reach MINDY’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy with your access code again."
+# A stop message confirms receipt only when the server says it received the report (decision 4838892).
+details_received="We've been sent the details."
+details_unconfirmed='We couldn’t receive the details.'
+fresh_setup_help="If you'd like help, ask in the BWM group."
+no_code_message="This needs your MINDy access code, which came in the message with your install steps. $start_mindy_capital, a space and your code, all on one line."
+not_issued_message="Sorry, setup couldn’t use that code. It looks like a MINDy TimeSaver code, and the two products use different codes. Nothing was installed. $start_mindy_capital with your Build With MINDy access code, please."
+temporary_file_opening='Sorry, setup couldn’t make a temporary file on your Mac, so this run stopped before installing Build With MINDy.'
+temporary_file_retry="Please start a new chat and $start_mindy with your Build With MINDy access code. If setup still stops, please message the BWM group for help."
+temporary_file_message="$temporary_file_opening $temporary_file_retry"
+late_temporary_file_message="Sorry, setup couldn’t finish because it couldn’t make a temporary file on your Mac. Build With MINDy’s files are in your mindy folder. Please start a new chat and $start_mindy with your Build With MINDy access code. If you’re offered a choice, choose Repair MINDy. If setup still stops, please message the BWM group for help."
+not_active_message="Sorry, this access code is no longer active, so setup couldn’t install Build With MINDy. $details_received If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group and let us know."
+different_code_message="Sorry, this computer already has a different MINDy access code saved. MINDy uses one code per computer. $details_received $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
+unsigned_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. $details_received Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
+too_many_message="Sorry, MINDy’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy with your access code again."
+unreachable_message="Sorry, setup couldn’t reach MINDy’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy with your access code again."
 # The three causes above that say we have the details, for when their details did not reach us: the
 # same fixed words for the cause, an ending that says we did not receive the details, and the next step
 # that fits the cause. A code that is no longer active cannot work on a retry, so that member is told
 # to message us in the group, as the different-code stop does, instead of being told to try again.
-not_active_unsent_message="Sorry, this access code is no longer active, so setup couldn’t install Build With Mindy. We couldn’t receive the details. Please message the BWM group and tell us what happened."
-different_code_unsent_message="Sorry, this computer already has a different MINDY access code saved. MINDY uses one code per computer. We couldn’t receive the details. $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
-unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
+not_active_unsent_message="Sorry, this access code is no longer active, so setup couldn’t install Build With MINDy. We couldn’t receive the details. Please message the BWM group and tell us what happened."
+different_code_unsent_message="Sorry, this computer already has a different MINDy access code saved. MINDy uses one code per computer. We couldn’t receive the details. $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
+unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
 # Any other stop is setup's own sentence for the step, "Setup stopped while <step>.", then at most one
 # line for a cause the member can fix, then one of these two endings. A tool's or the engine's own
 # words are never shown (decision 2245384): they go only to the private stop note and the stop report.
-details_sent_ending="We have the details and can check what happened. $start_mindy_capital with your access code to try again, please."
-details_not_taken_ending="We couldn’t receive the details. Please check that you’re online, then $start_mindy with your access code to try again."
+details_sent_ending="$start_mindy_capital with your access code to try again, please."
+details_not_taken_ending="Please check that you’re online, then $start_mindy with your access code to try again."
 interrupted_message="Sorry, setup was interrupted. $start_mindy_capital with your access code to start again, please."
 # The two causes a member can fix themselves, each said only when setup recognises it for certain
 # (fixable_line below). No other cause adds a line.
-no_space_line="There's no space left on this computer, so free some up first."
+no_space_line="There's no space left on this computer."
+no_space_next='Free up some space first.'
 no_internet_line="This computer isn't connected to the internet right now."
 
-memory_first_message='Install MINDY TimeSaver first. Add MINDY TimeSaver where you add plugins, and type /install-mts. When it has finished, type /install-bwm with your Build With Mindy code again.'
+memory_first_message='Install MINDy TimeSaver first. Add MINDy TimeSaver where you add plugins, and type /install-mts. When it has finished, type /install-bwm with your Build With MINDy code again.'
 chat_unreadable_message='Sorry, we couldn’t read your code from this chat. Please start a new chat and type /install-bwm with your code there.'
-chat_reader_missing_message='Sorry, we couldn’t read your code because MINDY TimeSaver needs repairing. Please type /install-mts to repair TimeSaver, then try /install-bwm again.'
+chat_reader_missing_message='Sorry, we couldn’t read your code because MINDy TimeSaver needs repairing. Please type /install-mts to repair TimeSaver, then try /install-bwm again.'
 # A chosen update, repair or add-app step asks for the code alone: typing /install-bwm again would only
 # bring back the already-installed sentence and the choice.
-chosen_no_code_message='This needs your MINDY access code, which came in the message with your install steps. Type your code on its own and send it.'
-chosen_not_a_code_message="Sorry, setup couldn’t use that code. Please copy the full MINDY access code from the message it came in and send it on its own."
-windows_not_yet_message="Build With Mindy doesn't work on Windows yet, so nothing was installed."
-
-# Windows has no /usr/bin/plutil. Say so plainly, before anything is read, written or sent.
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) printf '%s\n' "$windows_not_yet_message"; exit 0 ;; esac
+chosen_no_code_message='This needs your MINDy access code, which came in the message with your install steps. Type your code on its own and send it.'
+chosen_not_a_code_message="Sorry, setup couldn’t use that code. Please copy the full MINDy access code from the message it came in and send it on its own."
+# Use Git Bash's path conversion to enter the native setup before any Mac checks.
+case "$(uname -s)" in
+ MINGW*|MSYS*|CYGWIN*)
+  windows_tools_missing() {
+   printf '%s\n' "Sorry, setup couldn't start the Windows tools it needs. Reopen your app and try /install-bwm again. If setup still stops, ask in the BWM group."
+   exit 1
+  }
+  win_system=$(/usr/bin/cygpath -u "${SYSTEMROOT:-C:\Windows}" 2>/dev/null) || windows_tools_missing
+  win_script=$(/usr/bin/cygpath -aw "$(/usr/bin/dirname "$0")/mindy-setup-windows.ps1" 2>/dev/null) || windows_tools_missing
+  win_openssl_path=
+  for win_git_tools in /usr/bin /ucrt64/bin /clangarm64/bin /mingw64/bin /mingw32/bin; do
+   if [ -f "$win_git_tools/openssl.exe" ]; then
+    win_openssl_path="$win_git_tools/openssl.exe"
+    break
+   fi
+  done
+  [ -n "$win_openssl_path" ] || windows_tools_missing
+  win_openssl=$(/usr/bin/cygpath -aw "$win_openssl_path" 2>/dev/null) || windows_tools_missing
+  win_powershell="$win_system/System32/WindowsPowerShell/v1.0/powershell.exe"
+  [ -f "$win_powershell" ] || windows_tools_missing
+  MSYS2_ARG_CONV_EXCL='*' exec "$win_powershell" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$win_script" "$win_openssl" "$@"
+  ;;
+esac
 
 # Keep the no-write checks here too for direct calls. The skill performs its own ordinary reads first.
 setup_app=claude-code
@@ -69,30 +94,69 @@ for setup_option in "$@"; do
  [ "$setup_option" != --claude-local ] || { MINDY_CLAUDE_LOCAL=1; export MINDY_CLAUDE_LOCAL; }
  previous_option=$setup_option
 done
+client_root="${HOME:-}/mindy"
+active="$client_root/.mindy/release-selection/active-release.json"
+installed_version=
 if [ -n "${HOME:-}" ]; then
  capture_registered=false
  for registration in "$HOME/Library/Application Support/MINDY/memories/"*.json; do
   if [ -f "$registration" ] && [ ! -L "$registration" ] && [ "$(/usr/bin/plutil -extract role raw -o - "$registration" 2>/dev/null)" = capture ]; then capture_registered=true; break; fi
  done
  [ "$capture_registered" = true ] || { printf '%s\n' "$memory_first_message"; exit 0; }
- if { [ "${1:-}" = --code-from-chat ] || [ "$#" -eq 0 ]; } && [ -z "$chosen_action" ]; then
-  # The same folder the install, update, repair and add-app steps below use (client_root).
-  installed_active="$HOME/mindy/.mindy/release-selection/active-release.json"
-  if [ -f "$installed_active" ] && [ ! -L "$installed_active" ] && [ -n "$(/usr/bin/plutil -extract version raw -o - "$installed_active" 2>/dev/null)" ]; then
-   recorded_apps=$(/usr/bin/plutil -extract harnesses json -o - "$installed_active" 2>/dev/null) || recorded_apps=
-   if [ -z "$recorded_apps" ] || [ "$(/usr/bin/plutil -extract harnesses raw -o - "$installed_active" 2>/dev/null)" = 0 ] || printf '%s' "$recorded_apps" | grep -q "\"$setup_app\""; then
-    printf '%s\n' 'MINDY is already installed.'; exit 0
+ if [ "${1:-}" = --code-from-chat ] || [ "$#" -eq 0 ]; then
+  if [ -f "$active" ] && [ ! -L "$active" ]; then
+   installed_version=$(/usr/bin/plutil -extract version raw -o - "$active" 2>/dev/null) || installed_version=
+  fi
+  if [ -n "$installed_version" ] && [ -z "$chosen_action" ]; then
+   recorded_apps=$(/usr/bin/plutil -extract harnesses json -o - "$active" 2>/dev/null) || recorded_apps=
+   if [ -z "$recorded_apps" ] || [ "$(/usr/bin/plutil -extract harnesses raw -o - "$active" 2>/dev/null)" = 0 ] || printf '%s' "$recorded_apps" | grep -q "\"$setup_app\""; then
+    printf '%s\n' 'MINDy is already installed.'; exit 0
    fi
   fi
  fi
 fi
 
+active_materialized_release() {
+ materialized=$(sed -n 's/^.*"materializedReleaseDir":"\([^"]*\)".*$/\1/p' "$active") || return "$?"
+ case "$materialized" in
+  "$client_root"/.mindy/system-releases/*) printf '%s\n' "$materialized" ;;
+  *) printf '%s\n' 'MINDy installed folder has no verified active release' >&2; return 1 ;;
+ esac
+}
+bundled_release_bun() {
+ set -- "$1"/components/mindy-bun-runtime/*/bun
+ [ "$#" -eq 1 ] && [ -f "$1" ] && [ ! -L "$1" ] && [ -x "$1" ] || {
+  printf '%s\n' 'MINDy installed folder has no bundled runtime' >&2
+  return 1
+ }
+ printf '%s\n' "$1"
+}
+bun_can_read_code() {
+ [ -f "$1" ] && [ ! -L "$1" ] && [ -x "$1" ] || return 1
+ BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$1" -e 'process.exit(0)' >/dev/null 2>&1
+}
+installed_reader_bun() {
+ reader_bun="$home/.mindy/bin/bun"
+ if ! bun_can_read_code "$reader_bun"; then
+  # A repair may need to read the code before it can restore the home Bun.
+  [ -n "$installed_version" ] && [ -f "$active" ] && [ ! -L "$active" ] || return 1
+  reader_release=$(active_materialized_release 2>/dev/null) || return 1
+  reader_bun=$(bundled_release_bun "$reader_release" 2>/dev/null) || return 1
+  bun_can_read_code "$reader_bun" || return 1
+ fi
+ printf '%s\n' "$reader_bun"
+}
 # The code stays in this process. Bun writes into command substitution, not a tool result or file.
 code_from_current_chat() {
- chat_bun="${MTS_STATE_ROOT:-${HOME:-}/.timesaver}/bin/bun"
- [ -f "$chat_bun" ] && [ ! -L "$chat_bun" ] && [ -x "$chat_bun" ] || return 3
- if BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$chat_bun" -e 'process.exit(0)' >/dev/null 2>&1; then :; else return 3; fi
- BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$chat_bun" - "$@" 2>/dev/null <<'BWM_CURRENT_CHAT'
+ if [ -z "$chosen_action" ] && [ -z "$installed_version" ]; then
+  # Before the download there is no Build With Mindy Bun, and on a Mac the registration names no Bun.
+  # First-install exception: this one assignment uses the installed memory's fixed Bun path.
+  chat_bun="${HOME:-}/.timesaver/bin/bun"
+  bun_can_read_code "$chat_bun" || return 3
+ else
+  chat_bun=$(installed_reader_bun) || return 1
+ fi
+ BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$chat_bun" - "$@" <<'BWM_CURRENT_CHAT' 2>/dev/null
 const fs = require('node:fs');
 const path = require('node:path');
 const env = process.env;
@@ -199,8 +263,8 @@ BWM_CURRENT_CHAT
 # engine, so these addresses match addressFor(memberAccessCodeAudience()). Tests check that match.
 # Output is captured by the calling shell. No saved-code bytes enter an argument, file or environment.
 saved_code_on_this_mac() {
- chat_bun="${MTS_STATE_ROOT:-${HOME:-}/.timesaver}/bin/bun"
- BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$chat_bun" - 2>/dev/null <<'BWM_SAVED_CODE'
+ saved_bun=$(installed_reader_bun) || return 1
+ BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$saved_bun" - <<'BWM_SAVED_CODE' 2>/dev/null
 const fs = require('node:fs');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
@@ -254,49 +318,61 @@ BWM_SAVED_CODE
 # A name the member's session already exported stays exported when it is given a new value, so every
 # program setup starts would be handed it. Each name that will hold the code or its signature half is
 # unset first, so setup's own value is never exported.
-unset code code_signature saved_code_used
+unset code code_signature saved_code_used chat_result
 saved_code_used=false
 code=
-if [ "${1:-}" = --code-from-chat ]; then
- shift
- chat_status=0
- code=$(code_from_current_chat "$@") || chat_status=$?
- # The app can be finishing the current JSONL row when the shell starts.
- if [ "$chat_status" = 1 ] || [ "$chat_status" = 2 ]; then
-  sleep 0.2
+# A shell failure opening a here document precedes the reader's own exit statuses.
+stop_for_chat_temporary_file() {
+ if temporary_file_error "$1"; then stop_saying "$temporary_file_message" "$1" "$2"; fi
+}
+
+read_setup_code() {
+ if [ "${1:-}" = --code-from-chat ]; then
+  shift
   chat_status=0
-  code=$(code_from_current_chat "$@") || chat_status=$?
+  chat_result=$(code_from_current_chat "$@" 2>&1) || chat_status=$?
+  if [ "$chat_status" != 0 ]; then stop_for_chat_temporary_file "$chat_result" "$chat_status"; fi
+  # The app can be finishing the current JSONL row when the shell starts.
+  if [ "$chat_status" = 1 ] || [ "$chat_status" = 2 ]; then
+   sleep 0.2
+   chat_status=0
+   chat_result=$(code_from_current_chat "$@" 2>&1) || chat_status=$?
+   if [ "$chat_status" != 0 ]; then stop_for_chat_temporary_file "$chat_result" "$chat_status"; fi
+  fi
+  case "$chat_status" in
+   0) code=$chat_result ;;
+   2) if [ "$chosen_action" = update ] || [ "$chosen_action" = repair ] || [ "$chosen_action" = add-app ]; then
+       if chat_result=$(saved_code_on_this_mac 2>&1); then code=$chat_result
+       else stop_for_chat_temporary_file "$chat_result" "$?"; fi
+       if [ -n "$code" ]; then saved_code_used=true
+       else printf '%s\n' "$chosen_no_code_message"; exit 0; fi
+      else printf '%s\n' "$no_code_message"; exit 0; fi ;;
+   3) printf '%s\n' "$chat_reader_missing_message"; exit 0 ;;
+   # The newest code given is not a code: nothing is sent, and no earlier code is used in its place.
+   4) if [ -n "$chosen_action" ]; then printf '%s\n' "$chosen_not_a_code_message"; else printf '%s\n' "Sorry, setup couldn’t use that code. Please copy the full MINDy access code from the message it came in, then $start_mindy with it."; fi; exit 0 ;;
+   *) printf '%s\n' "$chat_unreadable_message"; exit 0 ;;
+  esac
+ elif [ "${1:-}" = --code-on-stdin ]; then
+  # Internal callers and offline installer rehearsals only. The skill never sends a code this way.
+  # The code is read by the system's own sed and tr, never by a program found on PATH.
+  code=$(/usr/bin/sed -n '1p' | /usr/bin/tr -d ' \t\r') || code=
  fi
- case "$chat_status" in
-  0) ;;
-  2) if [ "$chosen_action" = update ] || [ "$chosen_action" = repair ] || [ "$chosen_action" = add-app ]; then
-      code=$(saved_code_on_this_mac) || code=
-      if [ -n "$code" ]; then saved_code_used=true
-      else printf '%s\n' "$chosen_no_code_message"; exit 0; fi
-     else printf '%s\n' "$no_code_message"; exit 0; fi ;;
-  3) printf '%s\n' "$chat_reader_missing_message"; exit 0 ;;
-  # The newest code given is not a code: nothing is sent, and no earlier code is used in its place.
-  4) if [ -n "$chosen_action" ]; then printf '%s\n' "$chosen_not_a_code_message"; else printf '%s\n' "Sorry, setup couldn’t use that code. Please copy the full MINDY access code from the message it came in, then $start_mindy with it."; fi; exit 0 ;;
-  *) printf '%s\n' "$chat_unreadable_message"; exit 0 ;;
- esac
-elif [ "${1:-}" = --code-on-stdin ]; then
- # Internal callers and offline installer rehearsals only. The skill never sends a code this way.
- # The code is read by the system's own sed and tr, never by a program found on PATH.
- code=$(/usr/bin/sed -n '1p' | /usr/bin/tr -d ' \t\r') || code=
-fi
-if [ -z "$code" ]; then printf '%s\n' "$no_code_message"; exit 0; fi
-# Keep every existing typed-code sentence. Saved-code stops identify the saved code and retry without it.
-if [ "$saved_code_used" = true ]; then
- not_issued_message="Sorry, the saved access code couldn’t install Build With Mindy. Nothing was installed. If you have a newer Build With Mindy code, please $start_mindy with it. Otherwise, message the BWM group for help."
- not_active_message="Sorry, the saved access code is no longer active, so setup couldn’t install Build With Mindy. We have the details and can check what happened. If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group for help."
- unsigned_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We have the details and can check what happened. Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
- too_many_message="Sorry, MINDY’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy and choose the same step again."
- unreachable_message="Sorry, setup couldn’t reach MINDY’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy and choose the same step again."
- unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDY release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
- details_sent_ending="We have the details and can check what happened. $start_mindy_capital and choose the same step again, please."
- details_not_taken_ending="We couldn’t receive the details. Please check that you’re online, then $start_mindy and choose the same step again."
- interrupted_message="Sorry, setup was interrupted. $start_mindy_capital and choose the same step again, please."
-fi
+ unset chat_result
+ if [ -z "$code" ]; then printf '%s\n' "$no_code_message"; exit 0; fi
+ # Keep every existing typed-code sentence. Saved-code stops identify the saved code and retry without it.
+ if [ "$saved_code_used" = true ]; then
+  not_issued_message="Sorry, the saved access code couldn’t install Build With MINDy. Nothing was installed. If you have a newer Build With MINDy code, please $start_mindy with it. Otherwise, message the BWM group for help."
+  not_active_message="Sorry, the saved access code is no longer active, so setup couldn’t install Build With MINDy. $details_received If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group for help."
+  unsigned_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. $details_received Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
+  too_many_message="Sorry, MINDy’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy and choose the same step again."
+  unreachable_message="Sorry, setup couldn’t reach MINDy’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy and choose the same step again."
+  unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
+  details_sent_ending="$start_mindy_capital and choose the same step again, please."
+  details_not_taken_ending="Please check that you’re online, then $start_mindy and choose the same step again."
+  interrupted_message="Sorry, setup was interrupted. $start_mindy_capital and choose the same step again, please."
+ fi
+}
+
 exec 2>/dev/null
 
 # The code is a secret. Everything this script prints or keeps goes through redact, which replaces
@@ -309,8 +385,8 @@ exec 2>/dev/null
 # the code as typed holds such marks itself. Those are the only things redact looks for: unlike the
 # Mac-side utility that sends a mindysetup stop, it has no rule for something merely shaped like a code,
 # for a bare run of signature characters, or for a Bearer token.
-code_signature=${code##*.}
-[ "$code_signature" != "$code" ] || code_signature=
+code_signature=
+
 # The marks that show nothing, as the bytes of their UTF-8, one pattern of alternatives, the same
 # marks as mysetup-stop-report.ts: U+00AD, U+034F, U+061C, U+115F and U+1160, U+17B4 and U+17B5,
 # U+180B to U+180F, U+200B to U+200F, U+202A to U+202E, U+2060 to U+206F, U+2800, U+3164, U+FE00 to
@@ -383,17 +459,15 @@ GATE_AUTHORIZATION
 }
 # The first line of a reason worth reading: not blank, not a numbered source excerpt, not a caret,
 # not a banner of repeated = - * # ~ or _. A Bun crash report opens with a banner and a block about
-# the machine, so its panic line, when there is one, is the reason. A line longer than 300 characters
-# is cut to 300, or to the number given, and 0 never cuts it.
-# first_meaningful [most characters]
+# the machine, so its panic line, when there is one, is the reason.
 first_meaningful() {
-	redact | awk -v most="${1:-300}" '
+	redact | awk '
 		{ gsub(/[[:cntrl:]]/, " ") }
 		/^[[:space:]]*$/ { next }
 		/^[[:space:]]*[0-9]+[[:space:]]*\|/ { next }
 		/^[[:space:]]*\^[[:space:]]*$/ { next }
 		/^[[:space:]]*[=*#~_-][=*#~_-][=*#~_-]+[[:space:]]*$/ { next }
-		{ line = $0; sub(/^[[:space:]]+/, "", line); sub(/[[:space:]]+$/, "", line); if (most > 0 && length(line) > most) line = substr(line, 1, most - 3) "..." }
+		{ line = $0; sub(/^[[:space:]]+/, "", line); sub(/[[:space:]]+$/, "", line) }
 		line ~ /^panic[(:]/ { print line; found = 1; exit }
 		first == "" { first = line }
 		END { if (!found && first != "") print first }'
@@ -407,12 +481,11 @@ reason_of() {
 	done
 	return 0
 }
-# Notes who said a stop's reason and the whole of the line they said, the same line reason_of reads but
-# never cut short, so that full_disk_said can read its end as well as its start.
+# Notes who said a stop's reason and the whole line so full_disk_said can read both ends.
 # said_by <tool|engine> <file the reason is read from>
 said_by() {
 	reason_said_by=$1
-	reason_said=$(first_meaningful 0 <"$2" 2>/dev/null) || reason_said=
+	reason_said=$(first_meaningful <"$2" 2>/dev/null) || reason_said=
 }
 
 plugin_root="$(dirname "$0")/.."
@@ -428,8 +501,10 @@ kept=false
 signal=
 step='starting setup'
 stop_message=
+install_engine_finished=false
 filesystem_stop=false
 stop_reason=
+stop_reason_limit=2000
 # Who said the stop's reason, when it is a command's own error rather than setup's own words or a
 # server's answer: tool (a command on this computer, such as mkdir or tar) or engine (MINDY's engine,
 # or Bun running it), and the whole line it said, never cut short (said_by). Each stop that passes on
@@ -461,6 +536,7 @@ codex_probes='not looked up yet'
 cmux_presence=absent
 [ "${CMUX_SURFACE_ID+x}" != x ] || cmux_presence=present
 app_stop_message=
+app_stop_next=
 probe_pid=
 watchdog_pid=
 # The gate's own sentences (build-machine-stack src/mindy-gate-rules.js), matched exactly and never
@@ -470,24 +546,35 @@ gate_not_issued_sentence='This code is not one Mike issued. Check the code in Mi
 gate_not_active_sentence='This code is no longer active. Ask Mike.'
 gate_too_many_sentence='Too many requests. Wait a minute and try again.'
 gate_not_issued_sentence_now="This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then type /install-bwm with it."
+gate_not_issued_sentence_mindy="This is not a MINDy access code, so setup can't use it. Copy the code again in full from the message it came in, then type /install-bwm with it."
+engine_not_issued_sentence="This is not a MINDy access code, so setup can't use it. Copy the code again in full from the message it came in, then $start_mindy with it."
 gate_not_active_sentence_now="This MINDY access code is no longer active, so it can't download MINDY."
+gate_not_active_sentence_mindy="This MINDy access code is no longer active, so it can't download MINDy."
 gate_too_many_sentence_now="Too many tries from this internet connection in the last minute, so MINDY's download server is pausing for a moment. Wait a minute, then type /install-bwm with your access code again."
+gate_too_many_sentence_mindy="Too many tries from this internet connection in the last minute, so MINDy's download server is pausing for a moment. Wait a minute, then type /install-bwm with your access code again."
 # The engine's own sentences for a different code already on this Mac: release 1.0.7 and later, and
 # release 1.0.6.
 engine_different_code_sentence='This Mac already has a different MINDY access code.'
+engine_different_code_sentence_mindy='This Mac already has a different MINDy access code.'
 engine_different_code_sentence_before='This machine already has a different code. Ask Mike.'
 
 # Whether the text is one of the gate's sentences, in its earlier or its current words.
 # is_gate_not_issued <text>, is_gate_not_active <text>, is_gate_too_many <text>
-is_gate_not_issued() { [ "$1" = "$gate_not_issued_sentence" ] || [ "$1" = "$gate_not_issued_sentence_now" ]; }
-is_gate_not_active() { [ "$1" = "$gate_not_active_sentence" ] || [ "$1" = "$gate_not_active_sentence_now" ]; }
-is_gate_too_many() { [ "$1" = "$gate_too_many_sentence" ] || [ "$1" = "$gate_too_many_sentence_now" ]; }
+is_gate_not_issued() { [ "$1" = "$gate_not_issued_sentence" ] || [ "$1" = "$gate_not_issued_sentence_now" ] || [ "$1" = "$gate_not_issued_sentence_mindy" ]; }
+is_gate_not_active() { [ "$1" = "$gate_not_active_sentence" ] || [ "$1" = "$gate_not_active_sentence_now" ] || [ "$1" = "$gate_not_active_sentence_mindy" ]; }
+is_gate_too_many() { [ "$1" = "$gate_too_many_sentence" ] || [ "$1" = "$gate_too_many_sentence_now" ] || [ "$1" = "$gate_too_many_sentence_mindy" ]; }
 
 # Each step names itself before it starts, and its own error output goes to step.err, so an
 # unexpected exit under set -eu can say which step stopped and what the failed command said.
 begin() {
 	step=$1
-	if [ -n "$tmp" ]; then exec 2>"$tmp/step.err"; fi
+	if [ -n "$tmp" ]; then
+		if step_error=$( { : >"$tmp/step.err"; } 2>&1 ); then
+			exec 2>>"$tmp/step.err"
+		else
+			stop "$step_error" "$?"
+		fi
+	fi
 }
 
 # A name or path as a web address writes it, for the awk programs below: each byte that is not a
@@ -615,6 +702,45 @@ for_sending() {
 	plain_text | without_invisible | redact | set_home_aside '~' | without_names
 }
 
+# The private note counts characters. The report counts bytes. Keep UTF-8 characters whole in both.
+middle_cut_awk='
+	function after_chars(line, count,    offset) {
+		offset = 1
+		while (count-- > 0) {
+			offset++
+			while (substr(line, offset, 1) ~ /[\200-\277]/) offset++
+		}
+		return offset
+	}
+	function middle_cut(line, limit, characters,    size, tail, left, right, starts) {
+		size = length(line)
+		if (limit <= 0 || size <= limit) return line
+		tail = int((limit - 3) / 2)
+		left = limit - 3 - tail
+		right = size - tail + 1
+		if (characters) {
+			starts = line
+			gsub(/[\200-\277]/, "", starts)
+			if (length(starts) <= limit) return line
+			left = after_chars(line, left) - 1
+			right = after_chars(line, length(starts) - tail)
+		} else {
+			while (substr(line, left + 1, 1) ~ /[\200-\277]/) left--
+			while (substr(line, right, 1) ~ /[\200-\277]/) right++
+		}
+		return substr(line, 1, left) "..." substr(line, right)
+	}'
+
+# At each note boundary, shorten only the Reason header, leaving the separately capped evidence alone.
+shorten_note_reason() {
+	LC_ALL=C /usr/bin/awk -v limit="$stop_reason_limit" -v characters="$1" "$middle_cut_awk"'
+		!reason_seen && /^Reason: / {
+			$0 = "Reason: " middle_cut(substr($0, 9), limit, characters)
+			reason_seen = 1
+		}
+		{ print }'
+}
+
 # What for_sending gave, as the inside of a JSON string, at most <bytes> bytes before it is escaped:
 # any broken UTF-8 at the cut dropped, then \ " tab and newline escaped. Each field's bytes are capped
 # so that the whole report stays inside the download server's 131072 bytes even if every byte had to
@@ -628,17 +754,33 @@ json_escaped() {
 
 # Text read from standard input as the inside of a JSON string: what must not leave this Mac taken
 # out first (for_sending), then cut and escaped (json_escaped).
-# json_text <bytes>
+# json_text <bytes> [stop note]
 json_text() {
-	for_sending | json_escaped "$1"
+	for_sending | {
+		if [ "${2:-}" = 'stop note' ]; then shorten_note_reason 0; else cat; fi
+	} | json_escaped "$1"
 }
 
 # One line of text as the inside of a JSON string, its line breaks made spaces. What must not leave
 # this Mac is taken out before the line breaks become spaces, so a code wrapped across lines is still
-# found.
-# json_line <text> <bytes>
+# found. When a shorter line is needed, cut its middle after that cleanup so a long home path can be
+# removed whole and the end of the reason survives.
+# json_line <text> <bytes> [line limit before escaping]
 json_line() {
-	printf '%s' "$1" | for_sending | LC_ALL=C awk '{ printf "%s%s", (NR > 1 ? " " : ""), $0 }' | json_escaped "$2"
+	printf '%s' "$1" | for_sending | LC_ALL=C /usr/bin/awk -v most="${3:-0}" "$middle_cut_awk"'
+		{ line = line (NR > 1 ? " " : "") $0 }
+		END { printf "%s", middle_cut(line, most, 0) }' | json_escaped "$2"
+}
+
+# Restore the full Reason line for for_sending. The local cut can fall inside a private path.
+stop_note_with_full_reason() {
+	while IFS= read -r note_line; do
+		case "$note_line" in
+			'Reason: '*) printf 'Reason: %s\n' "$stop_reason"; break ;;
+			*) printf '%s\n' "$note_line" ;;
+		esac
+	done
+	cat
 }
 
 # Which app is running setup, by the same marks as start_mindy at the top: Claude Code, or Codex, which
@@ -686,11 +828,16 @@ send_stop_report() {
 	member_names=$(printf '%s\n%s\n' "$(id -un 2>/dev/null || :)" "$(id -F 2>/dev/null || :)")
 	stop_time
 	report_step=$(json_line "$step" 200)
-	report_reason=$(json_line "$stop_reason" 2000)
+	report_reason=$(json_line "$stop_reason" "$stop_reason_limit" "$stop_reason_limit")
 	report_note=
 	# The note, or, when it could not be kept, why not, as the member is not told.
-	if [ "$note_kept" = true ] && [ -f "$stop_file" ]; then report_note=$(json_text 60000 <"$stop_file")
-	elif [ -n "$keep_failure" ]; then report_note=$(json_line "The stop note could not be kept on this Mac: $keep_failure" 2000); fi
+	if [ "$note_kept" = true ] && [ -f "$stop_file" ]; then
+		report_note=$(stop_note_with_full_reason <"$stop_file" | json_text 60000 'stop note')
+	elif [ -n "$keep_failure" ]; then
+		# Remove the home path before applying the 300-byte budget to the failed-note reason.
+		note_prefix='The stop note could not be kept on this Mac: '
+		report_note=$(json_line "$note_prefix$keep_failure" 2000 "$((${#note_prefix} + 300))")
+	fi
 	report_app=$(app_name)
 	report_mindy_version=$(json_line "$version" 64)
 	report_macos_version=$(json_line "$(sw_vers -productVersion 2>/dev/null || :)" 64)
@@ -703,7 +850,7 @@ send_stop_report() {
 	send_status=$(printf '%s\n' "$send_answer" | tail -n 1)
 	case "$send_status" in
 		2[0-9][0-9])
-			if printf '%s\n' "$send_answer" | sed '$d' | grep -q '"received"[[:space:]]*:[[:space:]]*true'; then
+			if [ "$(printf '%s\n' "$send_answer" | sed '$d' | /usr/bin/plutil -extract received raw -expect bool -o - -- - 2>/dev/null)" = true ]; then
 				send_outcome="yes, the answer was status $send_status"
 				return 0
 			fi
@@ -800,35 +947,18 @@ fixable_line() {
 	return 0
 }
 
-# Setup's own sentence for the step it was on, then the line for a cause the member can fix, if setup
-# recognised one. Every step's name is setup's own plain words (begin), so this never holds a tool's
-# or the engine's words.
-# stopped_line <what send_stop_report returned>
+# The step and any recognised cause come before the receipt. The fix comes after it.
+# stopped_line <what send_stop_report returned> <retry instructions>
 stopped_line() {
 	fixable=$(fixable_line "$1")
-	printf '%s\n' "Sorry, setup stopped while $step.${fixable:+ $fixable}"
+	fix_next=
+	if [ "$fixable" = "$no_space_line" ]; then fix_next=$no_space_next; fi
+	case "$step" in
+		'finding your home folder') opening="Sorry, setup couldn't find your home folder, so it stopped before installing anything." ;;
+		*) opening="Sorry, setup stopped while $step." ;;
+	esac
+	printf '%s\n' "$opening${fixable:+ $fixable} $receipt_line${fix_next:+ $fix_next} $2${help_line:+ $help_line}"
 }
-
-# Tells the member, in one of the decided messages and nothing else, what stopped setup, chosen by
-# what happened. The stop note is kept first, so the report can carry it; what came of sending, and
-# what was said, are added to the note afterwards. Whether the note could be kept is in the note, or
-# is the reason the note is missing; it is not told.
-#
-# - A signal stopped setup: the interrupted message. The member, or whatever ran setup, stopped it
-#   and may be waiting for it to end, so nothing is sent.
-# - The gate refused a code it never issued, the gate is pausing this connection, or the gate could not
-#   be reached: that message alone. Nothing is sent.
-# - Any other stop is sent to us, with its note when the note was kept. Then:
-#   it was taken: the stop's own message, which says we have the details (the code is no longer
-#   active, this computer already has a different code, or the install package is not a signed
-#   release), or for any other stop setup's sentence for the step and the sent ending;
-#   it was not taken, or did not reach us: for those three causes, the cause's own words with the
-#   ending that says we did not receive the details and the next step for that cause; for any other
-#   stop, setup's sentence for the step and the not-taken ending;
-#   the code is not a MINDY access code: the not-issued message.
-# Setup's sentence for the step is "Setup stopped while <step>.", with the line for a cause the member
-# can fix after it when setup recognised one. The raw reason, a tool's or the engine's own words, is
-# never shown: it goes only to the private stop note and the stop report (decision 2245384).
 
 # Filesystem refusals need Team MINDY, not another identical install attempt.
 # Setup has already downloaded files and enrolled the code before this check, so
@@ -836,21 +966,59 @@ stopped_line() {
 # disk_stop_line <what send_stop_report returned>
 disk_stop_line() {
 	if [ "$1" = 0 ] && [ -n "$active_version" ]; then
-		disk_existing_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. You can keep using your current Build With Mindy installation. We have the details and will message you. Sorry setup has stopped here."
+		disk_existing_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. $details_received You can keep using your current Build With MINDy installation. We will message you. Sorry setup has stopped here."
 		printf '%s\n' "$disk_existing_sent_sentence"
 	elif [ "$1" = 0 ]; then
-		disk_fresh_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. We have the details and will message you. Sorry setup has stopped here."
+		disk_fresh_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. $details_received We will message you. $fresh_setup_help"
 		printf '%s\n' "$disk_fresh_sent_sentence"
 	elif [ -n "$active_version" ]; then
-		printf '%s\n' "Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. You can keep using your current Build With Mindy installation. We couldn’t receive the details. Please check that you’re online, then type /bwmteam in a new chat and tell us setup stopped at the disk check. Sorry this has left you with more to do."
+		printf '%s\n' "Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. You can keep using your current Build With MINDy installation. We couldn’t receive the details. Please check that you’re online, then type /bwmteam in a new chat and tell us setup stopped at the disk check. Sorry this has left you with more to do."
 	else
-		disk_fresh_unsent_sentence="Sorry, setup stopped because it couldn’t check that Build With Mindy can use this disk. We couldn’t receive the details. Please check that you’re online, then message Mike and tell him setup stopped at the disk check. Sorry this has left you with more to do."
+		disk_fresh_unsent_sentence="Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. We couldn’t receive the details. Please check that you’re online, then ask in the BWM group and tell us setup stopped at the disk check. Sorry this has left you with more to do."
 		printf '%s\n' "$disk_fresh_unsent_sentence"
 	fi
 }
 
+write_refused() {
+	case "$1" in
+		*': Operation not permitted'|*': Permission denied'|*': Read-only file system') return 0 ;;
+	esac
+	return 1
+}
+
+# Match the shell's own diagnostics for its here documents and redirects into this run's
+# scratch folder. A server response or a tool's output containing similar words is not one.
+temporary_file_error() {
+	if ! write_refused "$1"; then return 1; fi
+	case "$1" in
+		"$0":*": cannot create temp file for here document: "*) return 0 ;;
+		"$0":*": cannot create temporary file: "*) return 0 ;;
+		"$0":*": "*)
+			[ -n "$tmp" ] || return 1
+			case "$1" in
+				"$0":*": $tmp/"*": "*|"$0":*": cannot create $tmp/"*": "*) return 0 ;;
+			esac ;;
+	esac
+	return 1
+}
+
+# Keep the private note before sending so the report can carry it. Wait for the receipt before
+# printing the stop, then record what the member saw. Raw reasons stay in the note and report.
+# Signals and failures that cannot send use their own wording.
 # tell <setup exit status>
 tell() {
+	# The engine can also name the final step in a failure of its own. Preserve its diagnosis.
+	if [ -z "$stop_message" ] && { [ "$install_engine_finished" = true ] || [ "$step" != 'setting up MINDy on this computer' ]; }; then
+		shell_reason=
+		if [ -n "$tmp" ]; then shell_reason=$(reason_of "$tmp/step.err"); fi
+		if ! temporary_file_error "$stop_reason" && temporary_file_error "$shell_reason"; then
+			stop_reason=$shell_reason
+		fi
+		if temporary_file_error "$stop_reason"; then
+			if [ "$install_engine_finished" = true ]; then stop_message=$late_temporary_file_message
+			else stop_message=$temporary_file_message; fi
+		fi
+	fi
 	[ -n "$stop_reason" ] || stop_reason="the command for $step gave no reason${stop_status:+ (exit status $stop_status)}"
 	stop_time
 	if keep_stop "$1"; then note_kept=true; else note_kept=false; fi
@@ -858,30 +1026,51 @@ tell() {
 	if [ -n "$signal" ]; then
 		send_outcome='no, a signal stopped setup'
 		said_line=$interrupted_message
+	elif [ "$stop_message" = "$temporary_file_message" ] && [ -z "$code" ]; then
+		said_line=$stop_message
 	elif [ "$stop_message" = "$not_issued_message" ] || [ "$stop_message" = "$too_many_message" ] || [ "$stop_message" = "$unreachable_message" ]; then
 		said_line=$stop_message
 	else
 		if send_stop_report; then sent=0; else sent=$?; fi
+		receipt_line=
+		case "$sent" in
+			0) receipt_line=$details_received ;;
+			1|2) receipt_line=$details_unconfirmed ;;
+		esac
+		help_line=
+		if [ -z "$active_version$installed_version" ]; then
+			help_line=$fresh_setup_help
+		fi
 		case "$sent" in
 			0)
 				if [ -n "$stop_message" ]; then said_line=$stop_message
-				else said_line="$(stopped_line 0) $details_sent_ending"; fi ;;
+				else said_line=$(stopped_line 0 "$details_sent_ending"); fi ;;
 			3) said_line=$not_issued_message ;;
 			*)
 				if [ "$stop_message" = "$not_active_message" ]; then said_line=$not_active_unsent_message
 				elif [ "$stop_message" = "$different_code_message" ]; then said_line=$different_code_unsent_message
 				elif [ "$stop_message" = "$unsigned_message" ]; then said_line=$unsigned_unsent_message
-				else said_line="$(stopped_line "$sent") $details_not_taken_ending"; fi ;;
+				else said_line=$(stopped_line "$sent" "$details_not_taken_ending"); fi ;;
+		esac
+		if [ "$filesystem_stop" = true ] && [ "$sent" != 3 ]; then said_line=$(disk_stop_line "$sent"); fi
+		if [ -n "$app_stop_next" ]; then
+			said_line="$app_stop_message${receipt_line:+ $receipt_line} $app_stop_next${help_line:+ $help_line}"
+		elif [ -n "$app_stop_message" ]; then said_line=$app_stop_message; fi
+		case "$stop_message" in
+			"$memory_first_message")
+				said_line="Sorry, setup stopped because it couldn’t find MINDy TimeSaver on this Mac.${receipt_line:+ $receipt_line} $memory_first_message${help_line:+ $help_line}" ;;
+			"$temporary_file_message")
+				said_line="$temporary_file_opening${receipt_line:+ $receipt_line} $temporary_file_retry" ;;
+			"$late_temporary_file_message") said_line=$stop_message ;;
+			"$unsigned_message")
+				if [ "$sent" != 3 ]; then said_line="$said_line${help_line:+ $help_line}"; fi ;;
 		esac
 	fi
-	if [ "$step" = "checking for installed memory" ]; then said_line=$memory_first_message; fi
-	if [ -n "$app_stop_message" ]; then said_line=$app_stop_message; fi
-	if [ "$filesystem_stop" = true ] && [ "${sent:-}" != 3 ]; then said_line=$(disk_stop_line "${sent:-}"); fi
 	say "$said_line" || :
 	told=true
 	if [ "$note_kept" = true ]; then
 		{
-			[ -z "$send_outcome" ] || printf 'Sent to MINDY: %s\n' "$send_outcome"
+			[ -z "$send_outcome" ] || printf 'Sent to MINDy: %s\n' "$send_outcome"
 			printf 'Said to the member: %s\n' "$said_line"
 		} | redact >>"$stop_file" 2>/dev/null || :
 	fi
@@ -922,10 +1111,10 @@ stop_for_status() {
 # stop_for_gate_sentence <step output> <exit status of the step's command>
 stop_for_gate_sentence() {
 	gate_reason=$(reason_of "$1")
-	for gate_sentence in "$gate_not_issued_sentence" "$gate_not_issued_sentence_now"; do
+	for gate_sentence in "$gate_not_issued_sentence" "$gate_not_issued_sentence_now" "$gate_not_issued_sentence_mindy" "$engine_not_issued_sentence"; do
 		case "$gate_reason" in *"$gate_sentence"*) stop_saying "$not_issued_message" "$gate_reason" "$2" ;; esac
 	done
-	for gate_sentence in "$gate_not_active_sentence" "$gate_not_active_sentence_now"; do
+	for gate_sentence in "$gate_not_active_sentence" "$gate_not_active_sentence_now" "$gate_not_active_sentence_mindy"; do
 		case "$gate_reason" in *"$gate_sentence"*) stop_saying "$not_active_message" "$gate_reason" "$2" ;; esac
 	done
 }
@@ -945,7 +1134,7 @@ plugin_version() {
 }
 
 # Every failed run keeps its evidence at ~/.mindy/setup-stops/<UTC time>.txt, readable only by the
-# member, so the whole reason can be read afterwards. $tmp is still removed. When the note cannot be
+# member, so the reason and evidence can be read afterwards. $tmp is still removed. When the note cannot be
 # kept, keep_stop returns 1 and leaves the first line of why in keep_failure.
 # keep_stop <setup exit status>
 keep_stop() {
@@ -969,7 +1158,7 @@ keep_stop() {
 	if keep_error=$( (
 		umask 077
 		{
-			printf '%s\n' 'MINDY setup stop'
+			printf '%s\n' 'MINDy setup stop'
 			printf 'Time (UTC): %s\n' "$stop_stamp"
 			printf 'Report id: %s\n' "$report_id"
 			printf 'App: %s\n' "$(app_name)"
@@ -977,8 +1166,8 @@ keep_stop() {
 			printf 'Reason: %s\n' "$stop_reason"
 			printf 'Step exit status: %s\n' "$step_status_text"
 			printf 'Setup exit status: %s\n' "$1"
-			printf 'MINDY version on the download server: %s\n' "${version:-not known yet}"
-			printf 'MINDY version already installed: %s\n' "${active_version:-none}"
+			printf 'MINDy version on the download server: %s\n' "${version:-not known yet}"
+			printf 'MINDy version already installed: %s\n' "${active_version:-none}"
 			if [ "$harnesses_checked" = true ]; then printf 'Harnesses for this setup: %s\n' "${harness_list:-none found}"; else printf 'Harnesses for this setup: not checked yet\n'; fi
 			printf 'CMUX_SURFACE_ID: %s\n' "$cmux_presence"
 			printf 'Claude candidate: %s\nClaude resolved file: %s\nClaude probes: %s\n' "$claude_candidate" "$claude_resolved" "$claude_probes"
@@ -987,15 +1176,19 @@ keep_stop() {
 			printf 'Machine (uname -m): %s\n' "$(uname -m 2>/dev/null || printf 'unknown')"
 			printf 'macOS: %s\n' "$(sw_vers -productVersion 2>/dev/null || printf 'unknown')"
 			if [ -n "$tmp" ]; then
+				evidence_limit=65536
 				for evidence in "$tmp"/*.out "$tmp"/*.err "$tmp"/packument.json; do
 					[ "$evidence" != "$tmp/app-probe.out" ] && [ "$evidence" != "$tmp/app-probe.err" ] || continue
 					[ -s "$evidence" ] || continue
 					printf '\n--- %s ---\n' "${evidence##*/}"
-					redact <"$evidence" | head -c 65536
+					# Redact ends each line with a newline. Count that byte so a line cut by head
+					# is dropped before for_sending can see a partial path.
+					redact <"$evidence" | head -c "$evidence_limit" \
+						| LC_ALL=C /usr/bin/awk -v limit="$evidence_limit" '{ bytes += length($0) + 1; if (bytes <= limit) print }'
 					printf '\n'
 				done
 			fi
-		} | redact >"$stop_file"
+		} | redact | shorten_note_reason 1 >"$stop_file"
 	) 2>&1 ) && [ -s "$stop_file" ]; then return 0; fi
 	keep_failure=$(printf '%s\n' "$keep_error" | first_meaningful)
 	[ -n "$keep_failure" ] || keep_failure="$stop_file could not be written"
@@ -1045,14 +1238,10 @@ cleanup() {
 	fi
 	if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 }
-trap cleanup EXIT
 # The signal that stopped setup, as words: "an INT signal", "a TERM signal".
 signal_named() {
 	case "$signal" in INT) printf '%s\n' 'an INT signal' ;; *) printf 'a %s signal\n' "$signal" ;; esac
 }
-trap 'signal=HUP; exit 1' HUP
-trap 'signal=INT; exit 1' INT
-trap 'signal=TERM; exit 1' TERM
 # stop <reason> [exit status of the step's command]
 stop() {
 	said=true
@@ -1068,17 +1257,31 @@ stop_saying() {
 	stop "$@"
 }
 
+home=${HOME:-}
+begin 'reading your access code'
+read_setup_code "$@"
+code_signature=${code##*.}
+[ "$code_signature" != "$code" ] || code_signature=
+trap cleanup EXIT
+trap 'signal=HUP; exit 1' HUP
+trap 'signal=INT; exit 1' INT
+trap 'signal=TERM; exit 1' TERM
+
 begin 'finding your home folder'
-if [ -z "${HOME:-}" ]; then
-	stop 'HOME is not set'
-else
-	home=$HOME
-fi
-client_root="$home/mindy"
+[ -n "$home" ] || stop 'HOME is not set'
 downloads="$home/.mindy/downloads"
 
 begin 'making a temporary folder'
-if made=$(mktemp -d 2>&1) && [ -d "$made" ]; then tmp=$made; else reason_said_by=tool; reason_said=$(printf '%s\n' "$made" | first_meaningful 0); stop "$(printf '%s\n' "$made" | first_meaningful)"; fi
+if made=$(mktemp -d 2>&1) && [ -d "$made" ]; then
+	tmp=$made
+else
+	reason_said_by=tool
+	reason_said=$(printf '%s\n' "$made" | first_meaningful)
+	case "$reason_said" in
+		mktemp:*) if write_refused "$reason_said"; then stop_saying "$temporary_file_message" "$reason_said"; fi ;;
+	esac
+	stop "$reason_said"
+fi
 
 begin 'checking for installed memory'
 capture_registered=false
@@ -1087,8 +1290,10 @@ for registration in "$HOME/Library/Application Support/MINDY/memories/"*.json; d
 done
 [ "$capture_registered" = true ] || stop_saying "$memory_first_message" 'no capture memory is registered on this Mac'
 
-begin "checking MINDY's setup server for the latest release"
+begin "checking MINDy's setup server for the latest release"
 packument="$tmp/packument.json"
+# Establish that Setup can create the response file before asking curl to write to it.
+if packument_error=$( { : >"$packument"; } 2>&1 ); then :; else stop "$packument_error" "$?"; fi
 if status=$(gate_curl -sS -H 'Accept: application/json' -o "$packument" -w '%{http_code}' 'https://gate.mindy.build/mindy' 2>"$tmp/curl-packument.err"); then :; else
 	stop_for_curl "$?" "$tmp/curl-packument.err"
 fi
@@ -1096,7 +1301,7 @@ fi
 # A 200 answer that is not MINDY's release list at all, such as a Wi-Fi sign-in page, says so.
 if ! grep -q '"dist-tags"[[:space:]]*:' "$packument" 2>/dev/null; then
 	answer_start=$(reason_of "$packument")
-	if [ -n "$answer_start" ]; then stop "the answer is not MINDY's release list; it begins: $answer_start"; fi
+	if [ -n "$answer_start" ]; then stop "the answer is not MINDy's release list; it begins: $answer_start"; fi
 	stop 'the answer was empty'
 fi
 
@@ -1105,28 +1310,25 @@ version=$(printf '%s\n' "$tags" | sed -n 's/.*"latest"[[:space:]]*:[[:space:]]*"
 [ -n "$version" ] || stop "the setup server's answer names no latest release"
 version_entry=$(sed -n "s/.*\"$version\"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p" "$packument" | head -n 1)
 integrity=$(printf '%s\n' "$version_entry" | sed -n 's/.*"integrity"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-case "$integrity" in sha512-*) ;; *) stop "the setup server's answer for MINDY $version has no sha512 integrity value" ;; esac
+case "$integrity" in sha512-*) ;; *) stop "the setup server's answer for MINDy $version has no sha512 integrity value" ;; esac
 
-begin 'checking which MINDY is already here'
-active="$client_root/.mindy/release-selection/active-release.json"
+begin 'checking which MINDy is already here'
 if [ -f "$active" ]; then active_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$active" | head -n 1); fi
 action=install
 if [ -n "$active_version" ]; then
  action=update
- details_not_taken_ending="$details_not_taken_ending Open your MINDY folder and type /bwmteam if you need help."
+ details_not_taken_ending="$details_not_taken_ending Open your MINDy folder and type /bwmteam if you need help."
  # The unsigned stop's retry may not be enough either, and an update has /bwmteam. The other two
  # unsent causes already tell the member to message us in the group.
- unsigned_unsent_message="$unsigned_unsent_message Open your MINDY folder and type /bwmteam if you need help."
+ unsigned_unsent_message="$unsigned_unsent_message Open your MINDy folder and type /bwmteam if you need help."
 fi
  repair_install_record() {
-  begin 'setting up MINDY on this computer'
+  begin 'setting up MINDy on this computer'
   MINDY_INSTALLER_REPORTS=1; export MINDY_INSTALLER_REPORTS
   # The folder's own signed selection supplies the interpreter and repair command.
-  materialized=$(sed -n 's/^.*"materializedReleaseDir":"\([^"]*\)".*$/\1/p' "$active")
-  case "$materialized" in "$client_root"/.mindy/system-releases/*) ;; *) stop "MINDY installed folder has no verified active release" ;; esac
-  set -- "$materialized"/components/mindy-bun-runtime/*/bun
-  [ "$#" -eq 1 ] && [ -x "$1" ] && [ ! -L "$1" ] || stop "MINDY installed folder has no bundled runtime"
-  if "$1" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --repair-install-record --client-root "$client_root" >"$tmp/record-repair.out" 2>&1; then :; else
+  materialized=$(active_materialized_release 2>&1) || stop "$materialized" "$?"
+  repair_bun=$(bundled_release_bun "$materialized" 2>&1) || stop "$repair_bun" "$?"
+  if "$repair_bun" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --repair-install-record --client-root "$client_root" >"$tmp/record-repair.out" 2>&1; then :; else
    said_by engine "$tmp/record-repair.out"
    stop "$(reason_of "$tmp/record-repair.out")"
   fi
@@ -1134,7 +1336,13 @@ fi
 # A chosen repair of the current release only restores local files and the install record.
 # Neither that engine route nor Setup needs to run the apps for this repair.
 if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
- repair_install_record; finished=true; printf '%s\n' 'MINDY is already installed.'; exit 0
+ repair_install_record
+ finished=true
+ if [ "$setup_app" = claude-code ]; then
+  printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.' \
+   'Start a new session in the app you set up.'
+ else printf '%s\n' 'MINDy is already installed.'; fi
+ exit 0
 fi
 
 # Enrol only the apps whose command is on this Mac: the install runs `claude --version` or
@@ -1165,12 +1373,16 @@ app_probe() {
  set +m
  if wait "$probe_pid" 2>/dev/null; then probe_status=0; else probe_status=$?; fi
  stop_app_probe
+ if [ "$probe_status" != 0 ]; then
+  probe_reason=$(reason_of "$tmp/step.err")
+  if temporary_file_error "$probe_reason"; then stop "$probe_reason" "$probe_status"; fi
+ fi
 }
 
 # plutil is already used by Setup. Wrap the answer so its root type can be checked too.
 # Match the engine's marketplace reader: records, at most one MINDY entry, absolute source.
 app_marketplace_shape() {
- { printf '{"answer":'; cat "$tmp/app-probe.out"; printf '}'; } >"$tmp/app-answer.json"
+ { printf '{"answer":'; cat "$tmp/app-probe.out"; printf '}'; } >"$tmp/app-answer.json" || stop "$(reason_of "$tmp/step.err")" "$?"
  list_key=answer
  if [ "$1" = codex ]; then
   [ "$(/usr/bin/plutil -type answer "$tmp/app-answer.json" 2>/dev/null)" = dictionary ] || return 1
@@ -1264,7 +1476,7 @@ $app_candidate"
    app_command=$app_candidate; app_chosen=$app_candidate; app_resolved=$candidate_resolved
    break
   fi
- done <<APP_CANDIDATES
+ done <<APP_CANDIDATES || stop "$(reason_of "$tmp/step.err")" "$?"
 $app_candidates
 APP_CANDIDATES
  [ -n "$app_probes" ] || app_probes='no executable candidate found; probes not run'
@@ -1318,6 +1530,8 @@ if [ "$action" = update ]; then
  recorded_verifier=$(sed -n 's/.*"harnessIds"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' "$client_root/.mindy/update-verifier.json" 2>/dev/null | head -n 1)
  recorded_apps="$recorded_apps $recorded_verifier"
 fi
+claude_update=false
+if [ "$setup_app" = claude-code ] && [ "$chosen_action" = update ]; then claude_update=true; fi
 if [ "$active_version" = "$version" ]; then
 	# The latest release is already here. Use the verifier when the receipt predates app lists.
 	# Each answering app on this Mac that is not recorded gets MINDY
@@ -1337,7 +1551,13 @@ if [ "$active_version" = "$version" ]; then
 		esac
 	done
 
-	if [ "$adding_an_app" = false ]; then repair_install_record; finished=true; printf '%s\n' 'MINDY is already installed.'; exit 0; fi
+	if [ "$adding_an_app" = false ]; then
+		repair_install_record
+		finished=true
+		if [ "$claude_update" = true ]; then printf '%s\n' 'MINDy is already up to date.'
+		else printf '%s\n' 'MINDy is already installed.'; fi
+		exit 0
+	fi
 fi
 
 # Updates and add-app transactions must retain every recorded app. A local-only repair has
@@ -1349,9 +1569,9 @@ if [ "$action" = update ]; then
   if [ "$app" = codex ]; then ready=$codex_ready; member_app=ChatGPT; fi
   if [ "$ready" = false ]; then
    if [ "$cmux_presence" = present ]; then
-    app_stop_message="I couldn't continue with MINDY because $member_app isn't answering as needed. Open Claude Code or ChatGPT outside cmux, for example by starting Claude Code from Apple's Terminal app. Then $start_mindy with your access code and choose the same step again."
+    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Open Claude Code or ChatGPT outside cmux, for example by starting Claude Code from Apple's Terminal app. Then $start_mindy with your access code and choose the same step again."
    else
-    app_stop_message="I couldn't continue with MINDY because $member_app isn't answering as needed. Install or update $member_app, open it again, then $start_mindy with your access code and choose the same step again. If it still stops, open your MINDY folder and type /bwmteam for help."
+    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Install or update $member_app, open it again, then $start_mindy with your access code and choose the same step again. If it still stops, open your MINDy folder and type /bwmteam for help."
    fi
    stop "recorded app $app has no candidate answering version and marketplace-list checks"
   fi
@@ -1375,13 +1595,14 @@ if [ -z "$harness_list" ]; then
 fi
 harnesses_checked=true
 if [ -z "$harness_list" ]; then
- app_stop_message="I couldn't set up MINDY because neither Claude Code nor ChatGPT is answering as needed. Update the app you want to use, then $start_mindy with your access code there."
+ app_stop_message="Sorry, setup stopped because neither Claude Code nor ChatGPT is answering as needed."
+ app_stop_next="Update the app you want to use, then $start_mindy with your access code there."
  stop 'neither claude nor codex has a candidate answering version and marketplace-list checks'
 fi
 set --
 for harness in $harness_list; do set -- "$@" --harness "$harness"; done
 
-begin 'preparing the Build With Mindy install package'
+begin 'preparing the Build With MINDy install package'
 mkdir -p "$downloads"
 version_dir="$downloads/$version"
 if [ ! -d "$version_dir" ]; then mkdir -p "$version_dir"; created_version_dir=true; fi
@@ -1410,7 +1631,7 @@ begin 'unpacking the install package'
 mkdir -p "$tmp/unpacked"
 if tar -xzf "$archive" -C "$tmp/unpacked" 2>"$tmp/tar.err"; then :; else tar_status=$?; said_by tool "$tmp/tar.err"; stop "$(reason_of "$tmp/tar.err")" "$tar_status"; fi
 
-begin 'checking the install package is a signed MINDY release'
+begin 'checking the install package is a signed MINDy release'
 release="$tmp/unpacked/package/release"
 key="$plugin_root/keys/mindy-release-signature.pem"
 [ -f "$release/release-signature.sig" ] && [ -f "$release/release-signature.json" ] || stop_saying "$unsigned_message" 'the download has no release signature'
@@ -1433,17 +1654,17 @@ begin "checking this computer's chip"
 machine=$(uname -m 2>"$tmp/uname.err")
 case "$machine" in arm64) arch=arm64;; x86_64) arch=x64;; *) stop "this computer reports its chip as ${machine:-nothing}";; esac
 
-begin 'checking the install package is a signed MINDY release'
+begin 'checking the install package is a signed MINDy release'
 bun="$release/components/mindy-bun-runtime/darwin-$arch/bun"
 runtime_component=$(sed -n 's/.*"componentId"[[:space:]]*:[[:space:]]*"mindy-bun-runtime"\(.*\)/\1/p' "$release/release-manifest.json" | sed 's/"componentId".*//')
 runtime_entry=$(printf '%s\n' "$runtime_component" | sed -n "s|.*\({[^{}]*\"path\"[[:space:]]*:[[:space:]]*\"darwin-$arch/bun\"[^{}]*}\).*|\1|p" | head -n 1)
 manifest_bun_digest=$(printf '%s\n' "$runtime_entry" | sed -n 's/.*"fileDigest"[[:space:]]*:[[:space:]]*"\(sha256:[^"]*\)".*/\1/p' | head -n 1)
-[ -f "$bun" ] || stop_saying "$unsigned_message" "the download has no MINDY runtime for darwin-$arch"
+[ -f "$bun" ] || stop_saying "$unsigned_message" "the download has no MINDy runtime for darwin-$arch"
 actual_bun_digest="sha256:$(shasum -a 256 "$bun" 2>"$tmp/shasum-bun.err" | sed 's/[[:space:]].*$//')"
 [ "$actual_bun_digest" != 'sha256:' ] || stop "$(reason_of "$tmp/shasum-bun.err")"
-[ "$actual_bun_digest" = "$manifest_bun_digest" ] || stop_saying "$unsigned_message" 'the MINDY runtime in the download does not match the signed manifest'
+[ "$actual_bun_digest" = "$manifest_bun_digest" ] || stop_saying "$unsigned_message" 'the MINDy runtime in the download does not match the signed manifest'
 
-begin 'getting MINDY ready to run'
+begin 'getting MINDy ready to run'
 if chmod 700 "$bun" 2>"$tmp/chmod.err"; then :; else chmod_status=$?; said_by tool "$tmp/chmod.err"; stop "$(reason_of "$tmp/chmod.err")" "$chmod_status"; fi
 
 # This verifier belongs to setup, not the download. It loads only Bun built-ins.
@@ -1483,12 +1704,13 @@ engine="$release/components/mindy-engine/mindy-install"
 begin 'saving your access code on this computer'
 enrol="$tmp/enrol.out"
 # No child process argument contains the code. The engine reads it on standard input.
-if printf '%s\n' "$code" | "$bun" "$engine/delivery-credential-cli.ts" bootstrap-with-code --membership-code-on-stdin --client-root "$client_root" "$@" >"$enrol" 2>&1; then enrol_status=0; else enrol_status=$?; fi
+# Older setups need the first line's old spelling. This setup understands both spellings.
+if printf '%s\n' "$code" | MINDY_SETUP_REFUSAL_SPELLING=MINDy "$bun" "$engine/delivery-credential-cli.ts" bootstrap-with-code --membership-code-on-stdin --client-root "$client_root" "$@" >"$enrol" 2>&1; then enrol_status=0; else enrol_status=$?; fi
 if [ "$enrol_status" != 0 ]; then
 	message=$(sed -n '1p' "$enrol")
 	# The engine's own sentences, matched exactly. Release 1.0.6 has the older different-code sentence.
 	stop_for_gate_sentence "$enrol" "$enrol_status"
-	if [ "$message" = "$engine_different_code_sentence" ] || [ "$message" = "$engine_different_code_sentence_before" ]; then stop_saying "$different_code_message" "$message" "$enrol_status"; fi
+	if [ "$message" = "$engine_different_code_sentence_mindy" ] || [ "$message" = "$engine_different_code_sentence" ] || [ "$message" = "$engine_different_code_sentence_before" ]; then stop_saying "$different_code_message" "$message" "$enrol_status"; fi
 	# Any other engine stop, its case, its own code such as CREDENTIAL_PLACEMENT_FAILED and its detail
 	# included, goes whole to the stop note and the stop report.
 	said_by engine "$enrol"
@@ -1497,21 +1719,22 @@ fi
 
 MINDY_INSTALLER_REPORTS=1
 export MINDY_INSTALLER_REPORTS
-begin 'installing MINDY'
+begin 'installing MINDy'
 install="$tmp/install.out"
-if "$bun" "$engine/delivery-cli.ts" --release-signature "$release/release-signature.json" --release-package "$archive" --operation-id "mindy-setup-$(date +%s)-$$" --action "$action" --client-root "$client_root" >"$install" 2>&1; then :; else
+if MINDY_SETUP_REFUSAL_SPELLING=MINDy "$bun" "$engine/delivery-cli.ts" --release-signature "$release/release-signature.json" --release-package "$archive" --operation-id "mindy-setup-$(date +%s)-$$" --action "$action" --client-root "$client_root" >"$install" 2>&1; then :; else
 	install_status=$?
 	stop_for_gate_sentence "$install" "$install_status"
 	install_reason=$(reason_of "$install")
 	# Match the terminal error code and the structured provider together, never a
 	# historical diagnostic sentence. Keep the complete CLI output for the stop note.
 	if head -n 1 "$install" | grep -q '^{"code":"CAPABILITY_UNSUPPORTED",' && grep -q '"providerId":"filesystem.probe-v1"' "$install"; then filesystem_stop=true; fi
-	if grep -q 'MINDY_HOME_RUNTIME_LAY_FAILED' "$install"; then begin 'setting up MINDY on this computer'; fi
+	if grep -q 'MINDY_HOME_RUNTIME_LAY_FAILED' "$install"; then begin 'setting up MINDy on this computer'; fi
 	said_by engine "$install"
 	stop "$install_reason" "$install_status"
 fi
 
-begin 'setting up MINDY on this computer'
+install_engine_finished=true
+begin 'setting up MINDy on this computer'
 lay="$tmp/lay.out"
 if "$bun" "$engine/home-runtime-lay.ts" "$client_root" >"$lay" 2>&1; then :; else
  lay_status=$?
@@ -1520,26 +1743,37 @@ if "$bun" "$engine/home-runtime-lay.ts" "$client_root" >"$lay" 2>&1; then :; els
 fi
 
 finished=true
-printf '%s\n' 'Build With Mindy is now in a folder called mindy in your home folder.'
-member_apps=
-case " $harness_list " in *' claude-code '*) member_apps='Claude Code' ;; esac
-case " $harness_list " in *' codex '*) member_apps="${member_apps:+$member_apps and }ChatGPT" ;; esac
-printf 'I set up MINDY for %s. Follow the next steps below to start using it.\n' "$member_apps"
+if [ "$setup_app" = claude-code ] && [ "$chosen_action" = repair ] && [ "$action" = update ]; then
+ printf '%s\n' 'I repaired MINDy by updating it to the latest release.' \
+  'Close any chats you opened before this update, then start a new session in the app you set up.'
+elif [ "$claude_update" = true ] && [ "$action" = update ]; then
+ if [ "$active_version" = "$version" ]; then
+  printf '%s\n' 'MINDy is already up to date. I refreshed how MINDy is set up in your apps. Start a new session to use it.'
+ else
+  printf '%s\n' 'I updated MINDy. Close any Claude Code or ChatGPT chats you opened before this update, then start a new one.'
+ fi
+else
+ printf '%s\n' 'Build With MINDy is now in a folder called mindy in your home folder.'
+ member_apps=
+ case " $harness_list " in *' claude-code '*) member_apps='Claude Code' ;; esac
+ case " $harness_list " in *' codex '*) member_apps="${member_apps:+$member_apps and }ChatGPT" ;; esac
+ printf 'I set up MINDy for %s. Follow the next steps below to start using it.\n' "$member_apps"
+ if [ "$action" = update ]; then
+  printf '%s\n' 'I updated MINDy. Close any Claude Code or ChatGPT chats opened before this update, then start a new one and follow the next steps below.'
+ fi
+fi
 if [ "$action" = install ]; then
  for app in claude-code codex; do
   case " $harness_list " in *" $app "*) continue ;; esac
   member_app='Claude Code'; app_probes=$claude_probes
   if [ "$app" = codex ]; then member_app=ChatGPT; app_probes=$codex_probes; fi
   [ "$app_probes" != 'no executable candidate found; probes not run' ] || continue
-  printf "I left out %s because it isn't answering as needed. If you want MINDY there later, install or update that app, then $start_mindy with your access code and choose to add MINDY to another app.\n" "$member_app"
+  printf "I left out %s because it isn't answering as needed. If you want MINDy there later, install or update that app, then $start_mindy with your access code and choose to add MINDy to another app.\n" "$member_app"
  done
-fi
-if [ "$action" = update ]; then
- printf '%s\n' 'I updated MINDY. Close any Claude Code or ChatGPT chats opened before this update, then start a new one and follow the next steps below.'
 fi
 # The lay's sentences about a member's own skill that won't start as a command (home-runtime-lay.ts, an
 # engine from before them prints none). Each is a member line, relayed with the others.
 sed -n 's/^MINDY_MEMBER_SKILL_NOTE //p' "$lay" 2>/dev/null || true
 # The engine's receipt says "codexPet":"placed" when MINDY's Codex pet is in the member's pets (an engine
 # from before the pet says nothing). The /install-bwm skill tells the member only when this line is printed.
-if grep -q '"codexPet":"placed"' "$install" 2>/dev/null; then printf '%s\n' "MINDY's Codex pet is in place."; fi
+if grep -q '"codexPet":"placed"' "$install" 2>/dev/null; then printf '%s\n' "MINDy's Codex pet is in place."; fi

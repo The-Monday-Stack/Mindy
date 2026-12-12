@@ -1,10 +1,10 @@
 {
   "name": "build-with-mindy-access",
-  "version": "1.2.2",
-  "description": "Set up Build With Mindy with your access code.",
+  "version": "1.2.3",
+  "description": "Set up Build With MINDy with your access code.",
   "author": {
-    "name": "Mindy"
+    "name": "MINDy"
   },
-  "displayName": "Build With Mindy Setup",
+  "displayName": "Build With MINDy Setup",
   "icon": "./assets/mindy.png"
 }

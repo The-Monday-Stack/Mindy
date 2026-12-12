@@ -1,12 +1,12 @@
 {
   "name": "build-with-mindy-access",
-  "version": "1.2.2",
-  "description": "Set up Build With Mindy with your access code.",
+  "version": "1.2.3",
+  "description": "Set up Build With MINDy with your access code.",
   "skills": "./skills/",
   "interface": {
-    "displayName": "Build With Mindy Setup",
-    "shortDescription": "Set up Build With Mindy with your access code.",
-    "developerName": "Mindy",
+    "displayName": "Build With MINDy Setup",
+    "shortDescription": "Set up Build With MINDy with your access code.",
+    "developerName": "MINDy",
     "brandColor": "#0099FF",
     "composerIcon": "./assets/mindy.png",
     "logo": "./assets/mindy.png"
