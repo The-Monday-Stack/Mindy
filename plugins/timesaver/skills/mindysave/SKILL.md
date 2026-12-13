@@ -50,6 +50,8 @@ If the existing permission step needs the local paths, use PowerShell or the hos
 
 On a line equal to `MTS_SAVE_REFUSED`, follow the refusal rules below even when the exit status is zero. Hide the marker and stop without fallback, failure reporting or confirmation.
 
+Confirm a save from its `MTS_SAVE_CONFIRMED` line and exit status 0 as below. Its confirmation file is in the State folder above.
+
 Run the saving check before reading a transcript or preparing copies.
 
 ```json
@@ -114,7 +116,7 @@ Before writing in a restricted local session, obtain write access to the person'
 "${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" timesaver-install/runtime/memory.ts save-chat --slug "<slug>" --mode both
 ```
 
-Require both `raw:` and `denoise:` results with nonzero message counts. Read both returned files in full and check the original message text remains verbatim, with only tool blocks and the app's own added text removed from the denoised copy. Keep paths and technical output for these checks only. If either copy cannot be confirmed, or the save command fails with no `MTS_SAVE_REFUSED` marker, follow the failure step below and stop.
+The save command checks both copies itself. Confirm the save only when its output has a line equal to `MTS_SAVE_CONFIRMED` and it exits with status 0: it prints that line last, and only after it has written both copies and read each back equal to what it wrote. Do not read the saved files back or judge their words yourself. Only if the output has neither `MTS_SAVE_CONFIRMED` nor `MTS_SAVE_REFUSED` and the command exited with status 0, read the file `save-confirmations/<slug>.txt`, with the same slug, in TimeSaver's state folder (`$MTS_STATE_ROOT` when set, otherwise `.timesaver` in the home folder), and confirm the save only if that file holds exactly the line `MTS_SAVE_CONFIRMED`. Anything else is a copy that cannot be confirmed. Keep paths and technical output for these checks only. If either copy cannot be confirmed, or the save command fails with no `MTS_SAVE_REFUSED` marker, follow the failure step below and stop.
 
 ### Failure step
 
@@ -130,7 +132,7 @@ Otherwise, whatever else it prints, if it prints nothing or if it fails, say exa
 
 ### Saving by itself in the ChatGPT app and Codex
 
-In the ChatGPT app and Codex only, after both copies have been read back and checked and before confirming, run these two checks once each, with the same write access as the save. They save nothing.
+In the ChatGPT app and Codex only, after the save command has confirmed both copies and before confirming, run these two checks once each, with the same write access as the save. They save nothing.
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" timesaver-install/runtime/codex-hooks-check.ts
@@ -144,6 +146,6 @@ If a check prints a sentence, say that sentence exactly, on its own after the co
 
 ### Confirm to the person
 
-After both copies have been read back and checked, say only the confirmation below, followed only by the checks' sentences when they printed any. Do not add a line about writing, read-backs or matching copies. Say exactly:
+After the save command has confirmed both copies, say only the confirmation below, followed only by the checks' sentences when they printed any. Do not add a line about writing, read-backs or matching copies. Say exactly:
 
 `Saved this chat to your MINDy TimeSaver, word for word. There are two copies: one exactly as it happened, and one with your AI's behind-the-scenes steps taken out.`

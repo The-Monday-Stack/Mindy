@@ -799,6 +799,16 @@ clean_tool_reason() {
  ' | head -c 400
 }
 json_text() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$(printf '\t')/\\\\t/g"; }
+# The person's /timesaver-reports-off setting. No reports.json means reports are on. Only the exact
+# setting /timesaver-reports-on writes keeps them on; off, or anything else found there, keeps them off.
+reports_off() {
+ reports_setting="$home/.timesaver/reports.json"
+ if [ ! -e "$reports_setting" ] && [ ! -h "$reports_setting" ]; then return 1; fi
+ if [ -h "$reports_setting" ]; then return 0; fi
+ if [ ! -f "$reports_setting" ]; then return 0; fi
+ if [ "$(LC_ALL=C tr -d ' \t\r\n' 2>/dev/null <"$reports_setting")" = '{"off":false}' ]; then return 1; fi
+ return 0
+}
 report_stop() {
  diagnostic_reason=$1
  [ -z "$last_tool_error" ] || diagnostic_reason="$diagnostic_reason: $(clean_tool_reason "$last_tool_error")"
@@ -813,6 +823,8 @@ report_stop() {
 		printf 'MINDy TimeSaver setup stop\nTime (UTC): %s\nStep: %s\nReason: %s\n' "$stamp" "$step" "$diagnostic_reason" >"$note" 2>/dev/null || :
 		chmod 600 "$note" 2>/dev/null || :
 	fi
+	# The note above stays on this computer. Nothing is sent while reports are off.
+	if reports_off; then return 0; fi
 	ensure_install_number || return 0
 	app='not known'
 	if [ -n "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then app='Claude Code'
