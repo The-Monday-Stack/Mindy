@@ -1333,17 +1333,14 @@ fi
    stop "$(reason_of "$tmp/record-repair.out")"
   fi
  }
-# A chosen repair of the current release only restores local files and the install record.
-# Neither that engine route nor Setup needs to run the apps for this repair.
-if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
- repair_install_record
- finished=true
- if [ "$setup_app" = claude-code ]; then
-  printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.' \
-   'Start a new session in the app you set up.'
- else printf '%s\n' 'MINDy is already installed.'; fi
- exit 0
-fi
+# Claude keeps running the plugin copy it loaded until it quits, so a member whose copy changed
+# is told to quit Claude fully, not only to start a new chat. $1 is update or repair.
+say_quit_claude_fully() {
+ printf '%s\n' 'Now quit Claude fully, so it loads the current MINDy.' \
+  'In the Claude app, press Command-Q.' \
+  "In Terminal, type /exit in every Claude Code session that was open before this $1." \
+  'Then open Claude again in your MINDy folder and start a new chat.'
+}
 
 # Enrol only the apps whose command is on this Mac: the install runs `claude --version` or
 # `codex --version` for each one it registers. Setup checks both app commands before selecting them.
@@ -1485,6 +1482,74 @@ APP_CANDIDATES
   codex) codex_command=$app_command; codex_candidate=$app_chosen; codex_resolved=$app_resolved; codex_probes=$app_probes ;;
  esac
 }
+# Claude Code answers through its command, or through its own records when Setup runs inside the
+# Claude app on a Mac with no claude command.
+claude_answers() {
+ [ -n "$claude_command" ] || { [ "${MINDY_CLAUDE_LOCAL:-}" = 1 ] && ! command -v claude >/dev/null 2>&1; }
+}
+# The member's files are already repaired when this runs, and nothing here can stop Setup. Only when
+# the file repair said the folder Claude runs Build With MINDy from needs putting right is Claude looked
+# for. The engine then builds that folder again if it is damaged or missing, which needs no Claude, and
+# registers it again only if Claude does not run from it. claude_copy then says what came of it: empty
+# when nothing needed doing, replaced, left, or busy when another MINDy change held the lock and nothing was tried.
+repair_claude_copy() {
+ claude_copy=
+ grep -qx 'claude-plugin-copy-mismatched' "$tmp/record-repair.out" || return 0
+ if [ "$claude_probes" = 'not looked up yet' ]; then
+  # A chosen repair has looked for no app yet. A stop inside this search ends the search alone.
+  (
+   stop() { exit 1; }
+   find_app_command claude
+   printf '%s\n' "$claude_command" >"$tmp/claude-command.txt"
+   printf '%s\n' "$claude_probes" >"$tmp/claude-probes.txt"
+  ) || :
+  claude_command=$(cat "$tmp/claude-command.txt" 2>/dev/null) || claude_command=
+  claude_probes=$(cat "$tmp/claude-probes.txt" 2>/dev/null) || claude_probes='the search did not finish'
+  if [ -n "$claude_command" ] && [ "$(command -v claude 2>/dev/null)" != "$claude_command" ]; then
+   PATH="${claude_command%/*}:$PATH"; export PATH
+  fi
+ fi
+ without_claude=--without-claude
+ if claude_answers; then without_claude=; fi
+ if "$repair_bun" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --repair-claude-plugin-copy --client-root "$client_root" ${without_claude:+"$without_claude"} >"$tmp/claude-copy.out" 2>&1; then
+  if grep -qx 'claude-plugin-copy-replaced' "$tmp/claude-copy.out"; then claude_copy=replaced; fi
+  return 0
+ else stop_status=$?; fi
+ claude_copy=left
+ stop_reason=$(reason_of "$tmp/claude-copy.out")
+ case "$stop_reason" in *TRANSITION_CONFLICT*) claude_copy=busy ;; esac
+ # The details reach us as a stop's do, without showing the member a stop.
+ stop_reason="Claude's copy of Build With MINDy could not be replaced: $stop_reason"
+ stop_time
+ if keep_stop 0; then note_kept=true; else note_kept=false; fi
+ send_stop_report || :
+}
+say_claude_copy_left() {
+ claude_copy_next="Open a new Claude Code chat in your MINDy folder, $start_mindy_in_claude_code with your access code and choose repair."
+ # Already inside Claude Code, the same repair would end the same way.
+ if [ "$setup_app" = claude-code ] && [ "$claude_copy" = left ]; then claude_copy_next="Type /bwmteam and tell us, and we'll sort it."; fi
+ printf '%s\n' "I repaired the MINDy files on this computer, but I couldn't replace the copy of MINDy that Claude uses. $claude_copy_next"
+}
+
+# A chosen repair of the current release restores local files and the install record, and checks the
+# folder Claude runs Build With MINDy from. Only one that needs putting right makes Setup look for
+# Claude; any other repair runs no app.
+if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
+ repair_install_record
+ finished=true
+ repair_claude_copy
+ case "$claude_copy" in left|busy) say_claude_copy_left; exit 0 ;; esac
+ if [ "$setup_app" = claude-code ]; then
+  printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
+  if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair
+  else printf '%s\n' 'Start a new session in the app you set up.'; fi
+ else
+  printf '%s\n' "The latest version of MINDy is installed."
+  if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair; fi
+ fi
+ exit 0
+fi
+
 find_app_command claude
 find_app_command codex
 # The selected folder must precede any rejected stand-in for the engine's bare commands.
@@ -1519,7 +1584,7 @@ for app_command_found in "$claude_command" "$codex_command"; do
  [ -n "$app_bare" ] && [ "$(resolve_app_file "$app_bare")" = "$(resolve_app_file "$app_command_found")" ] || stop 'a selected app command is shadowed after preparing PATH'
 done
 claude_ready=false; codex_ready=false
-if [ -n "$claude_command" ] || { [ "${MINDY_CLAUDE_LOCAL:-}" = 1 ] && ! command -v claude >/dev/null 2>&1; }; then claude_ready=true; fi
+if claude_answers; then claude_ready=true; fi
 [ -z "$codex_command" ] || codex_ready=true
 
 # Collect recorded apps before deciding whether this run only repairs the install record.
@@ -1554,8 +1619,11 @@ if [ "$active_version" = "$version" ]; then
 	if [ "$adding_an_app" = false ]; then
 		repair_install_record
 		finished=true
+		repair_claude_copy
+		case "$claude_copy" in left|busy) say_claude_copy_left; exit 0 ;; esac
 		if [ "$claude_update" = true ]; then printf '%s\n' 'MINDy is already up to date.'
-		else printf '%s\n' 'MINDy is already installed.'; fi
+		else printf '%s\n' "The latest version of MINDy is installed."; fi
+		if [ "$claude_copy" = replaced ]; then say_quit_claude_fully update; fi
 		exit 0
 	fi
 fi
@@ -1742,15 +1810,22 @@ if "$bun" "$engine/home-runtime-lay.ts" "$client_root" >"$lay" 2>&1; then :; els
  stop "$(reason_of "$lay")" "$lay_status"
 fi
 
+# Only a member whose update also set up ChatGPT hears about its chats.
+say_close_chatgpt_chats() {
+ case " $harness_list " in *' codex '*) printf '%s\n' 'Close any ChatGPT chats you opened before this update, then start a new one.' ;; esac
+}
 finished=true
 if [ "$setup_app" = claude-code ] && [ "$chosen_action" = repair ] && [ "$action" = update ]; then
- printf '%s\n' 'I repaired MINDy by updating it to the latest release.' \
-  'Close any chats you opened before this update, then start a new session in the app you set up.'
+ printf '%s\n' 'I repaired MINDy by updating it to the latest release.'
+ say_quit_claude_fully update
+ say_close_chatgpt_chats
 elif [ "$claude_update" = true ] && [ "$action" = update ]; then
  if [ "$active_version" = "$version" ]; then
   printf '%s\n' 'MINDy is already up to date. I refreshed how MINDy is set up in your apps. Start a new session to use it.'
  else
-  printf '%s\n' 'I updated MINDy. Close any Claude Code or ChatGPT chats you opened before this update, then start a new one.'
+  printf '%s\n' 'I updated MINDy.'
+  say_quit_claude_fully update
+  say_close_chatgpt_chats
  fi
 else
  printf '%s\n' 'Build With MINDy is now in a folder called mindy in your home folder.'
@@ -1760,6 +1835,10 @@ else
  printf 'I set up MINDy for %s. Follow the next steps below to start using it.\n' "$member_apps"
  if [ "$action" = update ]; then
   printf '%s\n' 'I updated MINDy. Close any Claude Code or ChatGPT chats opened before this update, then start a new one and follow the next steps below.'
+  # An update to a newer release that registered Claude too changed the copy Claude has loaded.
+  if [ "$active_version" != "$version" ]; then
+   case " $harness_list " in *' claude-code '*) say_quit_claude_fully update ;; esac
+  fi
  fi
 fi
 if [ "$action" = install ]; then

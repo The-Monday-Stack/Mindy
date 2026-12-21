@@ -356,6 +356,20 @@ function Test-SetupMarketplaceList([string]$Id, [string]$Json) {
     return $true
 }
 
+# PC check 9: after the member moved or deleted their mindy folder, Codex still names MINDy's marketplace in
+# the folder that is gone and refuses every listing. True only when that is Codex's whole answer, in the words
+# the install's Codex clean-up (delivery-harness-transaction.ts) removes, and the folder it names is gone.
+function Test-CodexGoneMindyMarketplace([string]$Errors) {
+    $lines = @($Errors -split '\r?\n' | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ })
+    if ($lines.Count -ne 2 -or $lines[0] -cne 'Error: failed to load marketplace(s):') { return $false }
+    $named = [regex]::Match($lines[1], '^- `mindy-marketplace` at (.+): marketplace root does not contain a supported manifest$')
+    if (-not $named.Success) { return $false }
+    $folder = $named.Groups[1].Value -replace '^\\\\\?\\(?=[A-Za-z]:\\)', ''
+    if ($folder -notmatch '^[A-Za-z]:\\') { return $false }
+    try { Assert-SetupPath $folder } catch { return $false }
+    return -not [IO.Directory]::Exists($folder) -and -not [IO.File]::Exists($folder)
+}
+
 function Get-SetupApps {
     $result = @{}
     foreach ($id in @('claude-code', 'codex')) {
@@ -377,6 +391,11 @@ function Get-SetupApps {
                     continue
                 }
                 $list = Invoke-SetupProgram $file @('plugin', 'marketplace', 'list', '--json') $null 10
+                # The install's own Codex clean-up removes that marketplace, so this Codex is set up too.
+                if ($id -eq 'codex' -and $list.Status -ne 0 -and (Test-CodexGoneMindyMarketplace $list.Errors)) {
+                    $result[$id] = [IO.Path]::GetFullPath($file)
+                    break
+                }
                 if ($list.Status -ne 0) {
                     $script:appProbeErrors[$id] = "The marketplace probe returned exit $($list.Status)"
                     continue
@@ -434,17 +453,28 @@ function Confirm-Inventory([string]$Root, $Inventory) {
         }
         $expected[$entry.path] = $entry
     }
-    $files = @(Get-ChildItem -LiteralPath $Root -Recurse -Force -File)
+    # Windows PowerShell 5.1 cannot list or open a path of 260 characters or more, and a kept release under a long
+    # user folder name holds engine files past that. List, check and read them through the \\?\ prefix.
+    $extendedRoot = '\\?\' + [IO.Path]::GetFullPath($Root).TrimEnd('\')
+    $files = @(Get-ChildItem -LiteralPath $extendedRoot -Recurse -Force -File)
     if ($files.Count -ne $expected.Count) { throw 'The files in the package do not match the signed inventory' }
     foreach ($file in $files) {
         Assert-SetupPath $file.FullName
-        $path = $file.FullName.Substring($Root.Length + 1).Replace('\', '/')
+        $path = $file.FullName.Substring($extendedRoot.Length + 1).Replace('\', '/')
         $entry = $expected[$path]
         if (-not $entry -or $entry.path -cne $path -or $entry.sizeBytes -ne $file.Length -or
-            (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ine $entry.fileDigest.Substring(7)) {
+            (Get-InventoryFileDigest $file.FullName) -ine $entry.fileDigest.Substring(7)) {
             throw 'A file in the package does not match its signed inventory'
         }
     }
+}
+
+# Reads a file's SHA-256 with .NET, as the installed launcher does, so a \\?\ path opens.
+function Get-InventoryFileDigest([string]$Path) {
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $hasher = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '') }
+    finally { $hasher.Dispose(); $stream.Dispose() }
 }
 
 function Expand-VerifiedArchive([string]$Archive) {
@@ -821,7 +851,7 @@ try {
     if ($repair) {
         if ($claudeUpdate) { Write-Output 'MINDy is already up to date.' }
         elseif ($app -eq 'claude-code' -and $action -eq 'repair') { Write-Output 'I repaired the MINDy files and install record on this computer. MINDy is up to date.' }
-        else { Write-Output 'MINDy is already installed.' }
+        else { Write-Output "The latest version of MINDy is installed." }
     } elseif (-not ($claudeUpdate -or $claudeRepairUpdate)) {
         Write-Output 'Build With MINDy is now in a folder called mindy in your home folder.'
         $names = @(foreach ($id in ($apps.Keys | Sort-Object)) {
@@ -831,15 +861,27 @@ try {
         }) -join ' and '
         Write-Output "I set up MINDy for $names."
     }
+    # Claude keeps running the plugin copy it loaded until it quits, so a Claude update says to quit it fully.
+    $quitClaudeFully = @(
+        'Now quit Claude fully, so it loads the current MINDy.',
+        'In PowerShell or Command Prompt, type /exit in every Claude Code session that was open before this update.',
+        'Then open Claude again in your MINDy folder and start a new chat.')
+    # Only a member whose update also set up Codex hears about its chats.
+    $closeCodexChats = @(if ($apps.ContainsKey('codex')) { 'Close any Codex chats you opened before this update, then start a new one.' })
     if ($claudeRepairUpdate) {
         Write-Output 'I repaired MINDy by updating it to the latest release.'
-        Write-Output 'Close any chats you opened before this update, then start a new session in the app you set up.'
+        $quitClaudeFully | ForEach-Object { Write-Output $_ }
+        $closeCodexChats | ForEach-Object { Write-Output $_ }
     } elseif ($claudeUpdate) {
         if (-not $sameVersion) {
-            Write-Output 'I updated MINDy. Close any Claude Code or Codex chats you opened before this update, then start a new one.'
+            Write-Output 'I updated MINDy.'
+            $quitClaudeFully | ForEach-Object { Write-Output $_ }
+            $closeCodexChats | ForEach-Object { Write-Output $_ }
         }
     } elseif (-not $repair -and $active -and -not $sameVersion) {
         Write-Output 'I updated MINDy. Close any chats you opened before this update, then start a new session in the app you set up.'
+        # An update that registered Claude too changed the copy Claude has loaded.
+        if ($apps.ContainsKey('claude-code')) { $quitClaudeFully | ForEach-Object { Write-Output $_ } }
     } else { Write-Output 'Start a new session in the app you set up.' }
     Write-Output "A window opened before mindy was added won't find it. Open a new PowerShell or Command Prompt window, type mindy and press Enter."
     exit 0
