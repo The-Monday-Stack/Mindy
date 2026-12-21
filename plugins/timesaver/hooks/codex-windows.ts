@@ -29,6 +29,7 @@ export function mtsFolderPlace(contentRoot: string, home: string): string {
 const PRIVACY = "timesaver-install/runtime/privacy.ts";
 const TRANSCRIPT = "MY-MIND/MY-SYSTEM/utilities/transcript.ts";
 const READER = "timesaver-install/runtime/read-memory.ts";
+const EVENTS = "timesaver-install/runtime/read-events.ts";
 const MEMORY = "timesaver-install/runtime/memory.ts";
 const WRITER = "timesaver-install/runtime/timesaver-write.ts";
 const FAILURE = "bin/save-failure.ts";
@@ -68,6 +69,12 @@ const commandRules: CommandRule[] = [
 	{ args: [READER, "--path", value] },
 	{ args: [READER, "latest"] },
 	{ args: [READER, "--browse"] },
+	{ args: [EVENTS, "--kind", /^(?:decision|commitment|both)$/, "--saved-from", /^(?:\d{4}-\d{2}-\d{2}|any)$/, "--saved-to", /^(?:\d{4}-\d{2}-\d{2}|any)$/, "--about", "-"], stdin: "text" },
+	{ args: [EVENTS, "--due", "today"] },
+	{ args: [EVENTS, "--due", "today", "--kind", /^(?:decision|commitment|both)$/, "--saved-from", /^(?:\d{4}-\d{2}-\d{2}|any)$/, "--saved-to", /^(?:\d{4}-\d{2}-\d{2}|any)$/, "--about", "-"], stdin: "text" },
+	{ args: [MEMORY, "folders"] },
+	// The memory checks the saving setting itself, and writes nothing while saving is off.
+	{ args: [MEMORY, "clear-due-date", "--entry", value] },
 	{ args: [PRIVACY, "save-check", MEMORY, "save-chat"], gate: "early" },
 	{ args: [PRIVACY, "save-check"], gate: "early" },
 	{ args: [MEMORY, "save-chat", "--slug", value, "--mode", "both"], gate: "wrap" },

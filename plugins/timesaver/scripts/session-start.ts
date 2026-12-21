@@ -51,7 +51,10 @@ function startOutsideSessionOnWindows(name: string, entrypoint: string, logRoot:
 	].join("\n");
 	const line = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
 	if (line.length > 30000) { traceBeforeStart("its settings were too long to pass on"); return false; }
-	const starter = `$ProgressPreference = 'SilentlyContinue'; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MTS_WORKER_LINE}; if ($r -and $r.ReturnValue -eq 0) { exit 0 } else { exit 1 }`;
+	// WMI gives the process it makes a new console window, shown unless the start says otherwise, and -WindowStyle Hidden
+	// hides it only once PowerShell is running, so a plain start flashes a black window at every chat start. ShowWindow 0
+	// (SW_HIDE, typed as the class's uint16) starts it hidden. Create refuses CREATE_NO_WINDOW in CreateFlags.
+	const starter = `$ProgressPreference = 'SilentlyContinue'; $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:MTS_WORKER_LINE; ProcessStartupInformation=$hidden}; if ($r -and $r.ReturnValue -eq 0) { exit 0 } else { exit 1 }`;
 	try {
 		const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(captureArgs ? CODEX_CAPTURE_STARTER : starter, "utf16le").toString("base64")], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true, timeout: captureArgs ? 5000 : 20000, env: { ...process.env, MTS_WORKER_LINE: line } });
 		if (result.status !== 0) {

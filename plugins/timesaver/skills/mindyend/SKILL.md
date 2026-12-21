@@ -12,7 +12,7 @@ Skip this block unless your commands run through PowerShell on the local Windows
 
 Use the existing workflow, permissions and replies below. For each engine step, use the matching PowerShell form here in place of its shell command. Use the resolved host path of this active `SKILL.md` from the skill context, expanding the locator if needed. Go up two directories from the folder containing that file to find the plugin. Use that path even if another version is on disk. Put it in a single-quoted PowerShell string, doubling any straight or curly single quote in the path.
 
-Run the PowerShell forms with `login: false` where the tool offers it. In this form, replace the entire placeholder line with one JSON request on one line. Escape string placeholders in `$request` as JSON string values. Keep the request in the literal here-string with each delimiter on its own line. If the tool returns a running process, wait for that process to finish before using its output. If the launcher stops with a home, setup or update message, relay that message under this skill's existing refusal or failure rules and stop.
+Run the PowerShell forms with `login: false` where the tool offers it. In this form, replace the entire placeholder line with one JSON request on one line. Escape string placeholders in `$request` as JSON string values. Keep the request in the literal here-string with each delimiter on its own line. If the tool returns a running process, wait for that process to finish before using its output. If the launcher stops with a home, setup or update message, relay that message under this skill's existing refusal or failure rules and stop. The due date question is the one exception: there, any launcher, setup or update message only means no due dates, as described below, and never stops the save.
 
 ```text
 $plugin = '<absolute plugin folder>'
@@ -32,7 +32,13 @@ Run the saving check before reading back through the chat or preparing entries.
 {"args":["timesaver-install/runtime/privacy.ts","save-check"]}
 ```
 
-For the normal write, use the plain-text entry format described under **Save in one command**, including the quote references in the entry headers for Events when the host provides a transcript. If any content line starts with the marker followed by a space, choose another marker using only uppercase letters, digits and underscores, starting with a letter. Use the same marker in the request, headers and references. Keep the host's current session ID.
+Ask whether this computer's TimeSaver can save due dates, only when there is one to write.
+
+```json
+{"args":["timesaver-install/runtime/memory.ts","folders"]}
+```
+
+For the normal write, use the plain-text entry format described under **Save in one command**, including any due date on a commitment's header and the quote references in the entry headers for Events when the host provides a transcript. If any content line starts with the marker followed by a space, choose another marker using only uppercase letters, digits and underscores, starting with a letter. Use the same marker in the request, headers and references. Keep the host's current session ID.
 
 If a content line begins with `'@` (including a curly single quote before `@`), use the temporary entries file below. Otherwise use the literal here-string shown here.
 
@@ -133,7 +139,7 @@ Before reviewing the conversation, read `.timesaver/privacy.json` through that c
 
 Prepare the same six entry types and whole-session summary specified below. Use the app's conversation id if provided; otherwise generate a UUID once with Python's `uuid.uuid4()` and retain it in this conversation for retries. Choose a descriptive slug. Use the plugin's `scripts/timesaver-chat.py` on the cloud machine with one JSON object on standard input containing `marker`, `privacy`, `sessionId`, `slug`, `timestamp` (the current ISO instant), and `entries`. The helper needs Python's standard library, not the computer engine. Keep the helper's returned path, content, count and summary for this save.
 
-The connected-folder helper prepares session memory only. It has no app-provided transcript to check anchors against and creates no Events. Keep the person's words in the ordinary entry text as needed for memory, and omit the Event quote references described below.
+The connected-folder helper prepares session memory only. It has no app-provided transcript to check anchors against and creates no Events. Keep the person's words in the ordinary entry text as needed for memory, and omit the Event quote references and due dates described below.
 
 Read that exact path through the connected-folder tools. If it already contains the same entry ids and hashes, confirm the already saved count without writing. If it contains another batch, leave it untouched, add the next unused number to the descriptive slug, and prepare the batch again. Never replace or append to an existing file. Re-read the saving setting immediately before writing. Write the returned content to the returned path through the connected-folder tools, creating the year folder if needed. Read the whole file back through those same tools and require every returned row and hash to match before confirming the count. A cloud file or download attachment is not a computer save. Keep the same prepared payload on an interrupted retry. No capture journal is written outside the connected folder; session JSONL itself is the memory authority.
 
@@ -217,6 +223,16 @@ Always include one `summary` entry covering the whole conversation's substantive
 4. **Commitment:** What did the person commit to, with a date? Type `commitment`.
 5. **Action:** What did the AI change outside the conversation? A file written, a thing sent, a thing built. Type `action`.
 
+When the person named a time for a commitment, work out the calendar date it means from this chat, counting from the day they said it, and write it on that entry's header as `due:YYYY-MM-DD`, for example `MTS_ENTRY commitment due:2026-12-18`. If they named no time, or the chat leaves the date unclear, write no due date. Never guess a date, and never ask the person for one. The date goes on the header only: never change or add to the person's quoted words.
+
+Only when you have a due date to write, ask once, before the save, whether this computer's TimeSaver can save it:
+
+```sh
+"${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" timesaver-install/runtime/memory.ts folders
+```
+
+Write due dates only when this succeeds and its JSON has the field `"commitmentDueDates": true`. If that field is missing, or the command fails, is refused, prints a launcher, setup or update message or gives any other answer, leave every due date off, save as usual and say nothing about it: do not relay its message or retry it. The refusal and failure rules elsewhere in this skill apply to the other commands, never to this one. Never run it when there is no due date to write.
+
 Write the AI's own entry text without em dashes. A person's exact quoted words stay exactly as said, including their punctuation. Never repeat a type and content already written in this session; an identical retry appends nothing. Valid entry types are `summary`, `observation`, `request`, `decision`, `commitment`, `action`.
 
 ### Save in one command
@@ -229,7 +245,9 @@ Pass the supported entries as plain text on standard input. Start each entry wit
 
 For example, if the person says `Remember this phrase: [the "blue" bird]. Say OK.`, define it with the lines `MTS_ENTRY quote phrase`, `before: Remember this phrase: [` and `after: ]. Say OK.`. Then write `The person asked to remember [MTS_ENTRY:phrase].` in the entry. Use a separate reference for every distinct quoted passage. If the writer returns `Invalid entries on standard input`, it wrote nothing. Check the format and make one corrected attempt with unambiguous anchors before taking the existing failure path.
 
-For Events in Claude Code, Codex and the ChatGPT app, including their local PowerShell commands, put a reference after the entry type when one passage from the person supports that entry. For example, use `MTS_ENTRY decision [MTS_ENTRY:choice]` and define `choice` with the same before and after anchors or whole-message excerpt above. Use one passage per observation, request, decision or commitment. Keep the body as the normal entry text. Omit the header reference when there is no such passage. The writer checks the reference against the current app's own transcript when it can read one. When a transcript or a unique match is unavailable, the save still works and there is no Event under the person's name for that entry. The header reference needs no extra confirmation line.
+For Events in Claude Code, Codex and the ChatGPT app, including their local PowerShell commands, put a reference after the entry type when one passage from the person supports that entry. For example, use `MTS_ENTRY decision [MTS_ENTRY:choice]` and define `choice` with the same before and after anchors or whole-message excerpt above. Use one passage per observation, request, decision or commitment. Keep the body as the normal entry text. Omit the header reference when there is no such passage. The writer checks the reference against the current app's own transcript when it can read one. When a transcript or a unique match is unavailable, the save still works and there is no Event under the person's name for that entry. The header reference needs no extra confirmation line. A commitment can carry a quote reference and a due date together: `MTS_ENTRY commitment [MTS_ENTRY:promise] due:2026-12-18`.
+
+A due date never decides whether an entry is saved. If the writer prints a line starting `DUE_DATE_NOT_SAVED`, every entry was saved and only the due dates it lists were left off. Keep that line internal: do not save again, take the failure path or mention it. If a save whose headers carried due dates is refused by the writer before it has written anything, whatever reason it gives, run the same save once more with no due dates, before any other correction, and say nothing about it. Then go on exactly as for a save that never had one, the failure path included. `MTS_SAVE_REFUSED` and the busy file lock keep their own rules above.
 
 Use a here-document delimiter that does not occur as a whole line in the input, and quote it so the shell passes the text through literally. Do not use echo, an unquoted here-document, a temporary entries file or a follow-up terminal-input call. The writer uses the current app session id from the environment. Do not supply or invent an id.
 

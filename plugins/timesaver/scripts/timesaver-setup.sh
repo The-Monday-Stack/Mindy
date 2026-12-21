@@ -809,6 +809,16 @@ reports_off() {
  if [ "$(LC_ALL=C tr -d ' \t\r\n' 2>/dev/null <"$reports_setting")" = '{"off":false}' ]; then return 1; fi
  return 0
 }
+# Bug reports a person switched off stay off through a removal, Keep or Delete, and an install or update that finds
+# them off says so once (Mike's decisions 2a and 3a, Events 4892130 and 4892174). Only the exact setting
+# /timesaver-reports-off writes is told back as their own choice; anything else is left to reports_off above.
+reports_still_off='Bug reports are still off, as you set them before. To send them again, type /timesaver-reports-on.'
+reports_set_off() {
+ reports_setting="$home/.timesaver/reports.json"
+ if [ -h "$reports_setting" ]; then return 1; fi
+ if [ ! -f "$reports_setting" ]; then return 1; fi
+ [ "$(LC_ALL=C tr -d ' \t\r\n' 2>/dev/null <"$reports_setting")" = '{"off":true}' ]
+}
 report_stop() {
  diagnostic_reason=$1
  [ -z "$last_tool_error" ] || diagnostic_reason="$diagnostic_reason: $(clean_tool_reason "$last_tool_error")"
@@ -1326,7 +1336,10 @@ fi
 if [ "$registered" != true ]; then rollback_registration || :; fail_as "$generic"; fi
 remove_private_copy || app_failed
 remove_old_registration
-if [ "$had_previous" = false ]; then
+# A person's own reports-off setting, kept through a removal, is never switched back on by installing again.
+reports_kept_off=false
+if reports_set_off; then reports_kept_off=true; fi
+if [ "$had_previous" = false ] && [ "$reports_kept_off" = false ]; then
  run_step /usr/bin/env MINDY_INSTALLER_REPORTS=1 MTS_STATE_ROOT="$state_root" "$bun" "$content_root/timesaver-install/runtime/privacy.ts" reports-on >/dev/null 2>&1 || { rollback_registration || :; fail_as "$generic"; }
 fi
 run_step "$bun" "$installer" "$release" "$content_root" "$state_root" --finalize >/dev/null 2>&1 || { rollback_registration || :; fail_as "$generic"; }
@@ -1337,7 +1350,11 @@ if [ "${chosen_action:-}" != update ] && [ "$repairing" = false ]; then printf '
 if [ -f "$state_root/memory-note-warning.txt" ]; then cat "$state_root/memory-note-warning.txt"; rm -f "$state_root/memory-note-warning.txt"; fi
 finished=true
 # An update ends here: the welcome and the setup messages are for a first install.
-if [ "${chosen_action:-}" = update ]; then printf '%s\n' "MINDy TimeSaver is now updated to version $version. Start a new session to use the new version."; exit 0; fi
+if [ "${chosen_action:-}" = update ]; then
+ printf '%s\n' "MINDy TimeSaver is now updated to version $version. Start a new session to use the new version."
+ if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off"; fi
+ exit 0
+fi
 if [ "$repairing" = true ]; then
  printf '%s\n' "MINDy TimeSaver is already installed $(folder_place)."
  # Laying the same signed release again is not a repair to tell. Putting back the note other apps read, or
@@ -1350,6 +1367,7 @@ if [ "$repairing" = true ]; then
   esac
  fi
  if [ "$apps_repaired" = true ]; then printf '%s\n' "$registration_repaired"; fi
+ if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off"; fi
  show_help
  printf '\n%s\n' "$update_offer"
  exit 0
@@ -1357,5 +1375,6 @@ fi
 printf '%s\n' "MINDy TimeSaver is now $(folder_place)."
 print_welcome
 printf '%s\n' "If you need help, type /mindyteam and your message."
+if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off"; fi
 
 if [ "$account_plugin" = false ]; then printf "MTS_HOST_UI=%s\n" "$(host_ui)"; fi
