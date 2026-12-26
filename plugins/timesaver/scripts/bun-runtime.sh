@@ -52,9 +52,48 @@ if [ "$session_start" = true ] && [ -n "${PLUGIN_ROOT:-}" ] && [ -z "${CLAUDE_PR
  [ -t 0 ] || codex_input=$(cat 2>/dev/null) || codex_input=
  note_codex_session_start || :
 fi
+# shown_words: TimeSaver's commands start with / in Claude and with $ in the
+# ChatGPT app and Codex. It reads a message about to be shown and swaps the /
+# that starts one of TimeSaver's own command names for $ when the app is the
+# ChatGPT app or Codex. Claude, or an app not known, gets the text unchanged.
+# The same rules as plugin/scripts/shown-commands.ts, in the same words in
+# timesaver-setup.sh and bun-runtime.sh: keep the three in step.
+shown_words() {
+ case "${CLAUDE_CODE_ENTRYPOINT:-}" in desktop|claude-desktop|claude-app) cat; return ;; esac
+ if [ -n "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then cat; return; fi
+ if [ -z "${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}${CODEX_CLI_PATH:-}${CODEX_SANDBOX:-}" ] && { [ -z "${PLUGIN_ROOT:-}" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ]; }; then cat; return; fi
+ LC_ALL=C awk '
+  BEGIN { n = split("install-mts mindyend mindyhelp mindyload mindysave mindysearch mindyteam timesaver-off timesaver-on timesaver-remove timesaver-reports-off timesaver-reports-on", names, " ") }
+  # A sentence that names Claude says what to type in Claude, so it keeps /.
+  function shown(sentence,   out, at, char, k, name, after) {
+   if (index(sentence, "Claude")) return sentence
+   out = ""
+   for (at = 1; at <= length(sentence); at++) {
+    char = substr(sentence, at, 1)
+    # A / after a letter, digit, _, ., :, /, ~ or - is in a path or a web address.
+    if (char == "/" && (at == 1 || !index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:/~-", substr(sentence, at - 1, 1)))) {
+     for (k = 1; k <= n; k++) {
+      name = names[k]; after = substr(sentence, at + 1 + length(name), 1)
+      if (substr(sentence, at + 1, length(name)) == name && (after == "" || !index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-/", after))) { char = "$"; break }
+     }
+    }
+    out = out char
+   }
+   return out
+  }
+  # A sentence ends at a full stop, ! or ? followed by spaces or tabs, or at the end of a line.
+  {
+   line = $0; out = ""
+   while (match(line, /[.!?][ \t]+/)) { out = out shown(substr(line, 1, RSTART + RLENGTH - 1)); line = substr(line, RSTART + RLENGTH) }
+   print out shown(line)
+  }'
+}
+# What import-old-memory prints is kept by the program that asked for it and shown again later,
+# perhaps in another app, so this launcher's own messages for it keep / and that program swaps them there.
+case "${1:-}:${2:-}" in timesaver-install/runtime/memory.ts:import-old-memory) shown=cat ;; *) shown=shown_words ;; esac
 setup_missing() {
  [ "$session_start" != true ] || exit 0
- printf '%s\n' "Sorry, MINDy TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again." >&2
+ printf '%s\n' "Sorry, MINDy TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again." | "$shown" >&2
  exit 1
 }
 [ -f "$bun" ] && [ ! -L "$bun" ] && [ -x "$bun" ] || setup_missing
@@ -104,7 +143,7 @@ folder_unreachable() {
 if [ ! -d "$content_root" ]; then folder_unreachable; fi
 if [ ! -r "$content_root/timesaver.json" ]; then
  [ "$session_start" != true ] || exit 0
- printf '%s\n' 'MTS_SAVE_REFUSED' "Sorry, MINDy TimeSaver couldn’t do that because it needs an update. Please type /install-mts to update TimeSaver, then try again." >&2
+ printf '%s\n' 'MTS_SAVE_REFUSED' "Sorry, MINDy TimeSaver couldn’t do that because it needs an update. Please type /install-mts to update TimeSaver, then try again." | "$shown" >&2
  exit 1
 fi
 if MTS_CONTENT_ROOT=$(CDPATH= cd -- "$content_root" 2>/dev/null && pwd); then :; else folder_unreachable; fi

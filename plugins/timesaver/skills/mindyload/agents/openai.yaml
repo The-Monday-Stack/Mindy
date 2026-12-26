@@ -1,0 +1,3 @@
+interface:
+  display_name: "mindyload"
+  short_description: "Give your AI the context it needs from your saved sessions."

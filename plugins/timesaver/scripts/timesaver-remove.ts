@@ -3,6 +3,7 @@
 import { lstatSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { isAbsolute } from "node:path";
+import { shownCommands } from "./shown-commands";
 
 function info(path: string) {
  try { return lstatSync(path); }
@@ -248,7 +249,7 @@ function run(): void {
     if (record.removed === false || record.incomplete === true) unfinished = record.help?.cleanup ?? "";
    } catch {}
    if (!unfinished) { try { unfinished = JSON.parse(readFileSync(join(stateRoot, "remove-transaction.json"), "utf8")).help?.cleanup ?? ""; } catch {} }
-   process.stdout.write(String(removed.stdout).split("\n")[0] + "\n" + (unfinished || REMOVAL_NOT_CONFIRMED) + "\n");
+   process.stdout.write(String(removed.stdout).split("\n")[0] + "\n" + shownCommands(unfinished || REMOVAL_NOT_CONFIRMED) + "\n");
    process.stderr.write("TIMESAVER_CLEANUP_INCOMPLETE\n");
    process.exit(1);
   }
@@ -262,6 +263,6 @@ function run(): void {
 try { run(); }
 catch (error) {
  const message = process.platform === "win32" && !(error instanceof RemovalRefusal) ? REMOVAL_NOT_CONFIRMED : (error as Error).message;
- process.stderr.write(`${message}\n`);
+ process.stderr.write(`${shownCommands(message)}\n`);
  process.exit(1);
 }

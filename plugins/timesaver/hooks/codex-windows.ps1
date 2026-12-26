@@ -26,9 +26,16 @@ if ($localMode) {
 } else {
     $entry = [IO.Path]::Combine($env:PLUGIN_ROOT, 'hooks\codex-windows.ts')
 }
+# TimeSaver's commands start with $ in the ChatGPT app and Codex: the same app check and command names as
+# scripts\shown-commands.ts. No message this launcher shows names Claude, so it needs no sentence rule.
+function Show-Commands([string]$text) {
+    if (@('desktop', 'claude-desktop', 'claude-app') -contains $env:CLAUDE_CODE_ENTRYPOINT -or $env:CLAUDECODE -or $env:CLAUDE_CODE_SESSION_ID) { return $text }
+    if (-not ($env:CODEX_THREAD_ID -or $env:CODEX_SESSION_ID -or $env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE -or $env:CODEX_CLI_PATH -or $env:CODEX_SANDBOX -or ($env:PLUGIN_ROOT -and -not $env:CLAUDE_PROJECT_DIR))) { return $text }
+    return [regex]::Replace($text, '(?<![A-Za-z0-9_.:/~-])/(?=(?:install-mts|mindyend|mindyhelp|mindyload|mindysave|mindysearch|mindyteam|timesaver-off|timesaver-on|timesaver-remove|timesaver-reports-off|timesaver-reports-on)(?![A-Za-z0-9_/-]))', '$$')
+}
 # Bun may be unavailable. Read only a fixed diagnostic as data.
 function Write-LauncherError([string]$message) {
-    $bytes = [Text.Encoding]::UTF8.GetBytes($message + "`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes((Show-Commands $message) + "`n")
     [Console]::OpenStandardError().Write($bytes, 0, $bytes.Length)
 }
 function Get-LauncherMessage([string]$Name) {
@@ -39,7 +46,7 @@ function Write-LauncherDiagnostic([string]$Name) {
     Write-LauncherError (Get-LauncherMessage $Name)
 }
 function Write-SessionStartDiagnostic([string]$Name) {
-    $bytes = [Text.Encoding]::UTF8.GetBytes((Get-LauncherMessage $Name) + " Tell the person this in one line.`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes((Show-Commands (Get-LauncherMessage $Name)) + " Tell the person this in one line.`n")
     [Console]::OpenStandardOutput().Write($bytes, 0, $bytes.Length)
 }
 function Get-LiteralAttributes([string]$path) {

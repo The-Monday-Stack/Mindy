@@ -1,0 +1,3 @@
+interface:
+  display_name: "timesaver-off"
+  short_description: "Stop saving sessions until you switch it on."

@@ -2,13 +2,14 @@
 import { appendFileSync, existsSync, openSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { shownCommands } from "./shown-commands";
 const CODEX_CAPTURE_STARTER = "$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; Start-Process -FilePath 'powershell.exe' -ArgumentList ($env:MTS_WORKER_LINE.Substring('powershell.exe '.Length)) -WindowStyle Hidden";
 const WINDOWS_START_FAILURE = "Windows would not start it";
 const STARTER_STDERR_LOG_BYTES = 4 * 1024;
 const WORKER_ENVIRONMENT_NAMES = [
 	"HOME", "PATH", "TMPDIR", "TEMP", "TMP", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
-	"MTS_PRODUCT", "MTS_CONTENT_ROOT", "MTS_STATE_ROOT", "MTS_RUNTIME_SCRATCH_DIR",
-	"CODEX_CLI_PATH", "CODEX_HOME", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "CODEX_SANDBOX",
+	"MTS_PRODUCT", "MTS_CONTENT_ROOT", "MTS_STATE_ROOT", "MTS_RUNTIME_SCRATCH_DIR", "MTS_SYSTEM_TEST_ROOT", // The last is a test's own folder in place of the computer's root, so a worker a test starts finds no app on the computer.
+	"CODEX_CLI_PATH", "CODEX_APP_RUNTIME_CLI_PATH", "CODEX_HOME", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "CODEX_SANDBOX",
 ] as const;
 
 export function buildMtsWorkerEnvironment(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
@@ -85,7 +86,7 @@ export function start(name: string, entrypoint: string, logRoot: string, env: Re
 if (import.meta.main) {
 	const contentRoot = process.env.MTS_CONTENT_ROOT;
 	const stateRoot = process.env.MTS_STATE_ROOT;
-	if (!contentRoot || !stateRoot) throw new Error("Sorry, MINDy TimeSaver couldn’t find the folders it needs to run. Please type /install-mts to restore them, then start a new session.");
+	if (!contentRoot || !stateRoot) throw new Error(shownCommands("Sorry, MINDy TimeSaver couldn’t find the folders it needs to run. Please type /install-mts to restore them, then start a new session."));
 	const installedParts = join(contentRoot, "timesaver-install");
 	const logRoot = join(stateRoot, "logs");
 	// The resend of kept save failures also starts at the writer adoption exit below, with its log folder made
@@ -120,7 +121,7 @@ if (import.meta.main) {
  if(hasWriterLifecycle){
   const { writerAdoptionMessage } = await import(lifecyclePath);
   const adoption=writerAdoptionMessage(stateRoot,undefined,true);
-  if(adoption){const told=await failedAutomaticSaves();try{await startResend();}catch{}process.stdout.write(adoption+"\n"+told);process.exit(0);}
+  if(adoption){const told=await failedAutomaticSaves();try{await startResend();}catch{}process.stdout.write(shownCommands(adoption+"\n"+told));process.exit(0);}
  }
 	const { migratePersonTimeSaver } = await import(join(contentRoot, "MY-MIND/MY-SYSTEM/utilities/mts-person-update.ts"));
 	migratePersonTimeSaver(contentRoot, process.env.MTS_RUNTIME_SCRATCH_DIR ?? join(stateRoot, "runtime-scratch"));
@@ -134,7 +135,7 @@ if (import.meta.main) {
   const replay = await import(join(writerRoot, "person-writer-replay.ts"));
   const worker = join(writerRoot, "person-writer-replay-worker.ts");
   const emit = (message: string) => new Promise<boolean>(resolve => {
-   process.stdout.write(message + "\n", error => resolve(!error));
+   process.stdout.write(shownCommands(message) + "\n", error => resolve(!error));
   });
   if (process.platform === "darwin" && existsSync(worker) && typeof replay.deliverQueuedWriterNotices === "function") {
    const { replayPermitted } = await import(join(writerRoot, "person-writer-receipts.ts"));
@@ -167,13 +168,13 @@ if (import.meta.main) {
   // or resend is made: the tell needs only the save failures folder.
   const told = await failedAutomaticSaves();
   const message = current.message?.replace(/^(?:Mindy|MINDY) TimeSaver\b/, "MINDy TimeSaver");
-  process.stdout.write(`${message} Tell the person this in one line.\n${told}`);
+  process.stdout.write(shownCommands(`${message} Tell the person this in one line.\n${told}`));
   process.exit(0);
  }
 	const told = await failedAutomaticSaves();
 	await startResend();
 	const env = buildMtsWorkerEnvironment();
-	process.stdout.write(told);
+	process.stdout.write(shownCommands(told));
 	start("capture", join(installedParts, "runtime/timesaver-capture-worker.ts"), logRoot, env);
 	start("compression", join(contentRoot, "MY-MIND/MY-SYSTEM/hooks/CompressIfDue.worker.ts"), logRoot, env);
 }

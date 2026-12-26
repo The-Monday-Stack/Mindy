@@ -5,6 +5,8 @@ argument-hint: [what you want to find]
 user-invocable: true
 ---
 
+In the ChatGPT app and Codex, TimeSaver's commands start with `$` in place of `/`. There, every TimeSaver command you show the person starts with `$`, such as `$mindyend` or `$install-mts`, including inside sentences you are told to say exactly and messages you relay. In Claude, keep `/`. A sentence that tells the person what to type in a named app keeps that app's form, such as `type /install-mts in Claude`.
+
 <!-- windows-powershell:start -->
 ### PowerShell on Windows (Windows PowerShell or pwsh)
 
@@ -12,7 +14,7 @@ Skip this block unless your commands run through PowerShell on the local Windows
 
 Use the existing workflow, permissions and replies below. For each engine step, use the matching JSON request here in place of its shell command. Use the resolved host path of this active `SKILL.md` from the skill context, expanding the locator if needed. Go up two directories from the folder containing that file to find the plugin. Use that path even if another version is on disk. Put it in a single-quoted PowerShell string, doubling any straight or curly single quote in the path.
 
-Run this PowerShell form with `login: false` where the tool offers it. Replace the entire placeholder line with one JSON request on one line. Substitute each placeholder as a JSON string value, escaping quotes, backslashes and line endings as JSON. Keep the JSON in the literal here-string and each delimiter on its own line. If the tool returns a running process, wait for that process to finish before using its output. If the launcher stops with a home, setup or update message, relay that message under this skill's existing refusal or failure rules and stop.
+Run this PowerShell form with `login: false` where the tool offers it. Replace the entire placeholder line with one JSON request on one line. Substitute each placeholder as a JSON string value, escaping quotes, backslashes and line endings as JSON. Keep the JSON in the literal here-string and each delimiter on its own line. If the tool returns a running process, wait for that process to finish before using its output. If the launcher stops with a home, setup or update message, relay that message under this skill's existing refusal or failure rules and stop. In the ChatGPT app and Codex, such a message, or a launcher that stops without one, can also come from the app keeping TimeSaver out of its folders, so first ask as **Asking for access** below says, and relay the message only when the command still stops with it after that, or the asking ends in a failure.
 
 ```text
 $plugin = '<absolute plugin folder>'
@@ -93,6 +95,44 @@ With no argument, list only saved sessions and end with `Search for something, o
 In Claude Code, run the commands below as written: the app replaces `${CLAUDE_PLUGIN_ROOT}` in this skill's text with the installed plugin's absolute path before you see it. It is not a Bash environment variable. In the ChatGPT app and Codex, replace `${CLAUDE_PLUGIN_ROOT}` in each command with the absolute plugin path obtained by moving up two directories from the folder containing this `SKILL.md` supplied by the app. Run that quoted absolute command directly, without setting a shell variable or changing folders.
 
 If any local command returns `MTS_SAVE_REFUSED`, relay its following message word for word, hide the marker and stop. A failed command is not an empty search result.
+
+Only in the ChatGPT app and Codex, when a command fails, say exactly the following and stop. A command fails when it exits with a status other than 0 and no `MTS_SAVE_REFUSED` marker, prints nothing, or prints something other than its JSON. A search that finds nothing has not failed, and any other message TimeSaver printed is still relayed as this skill says. The reader's own `Sorry, MINDy TimeSaver couldn’t open your saved sessions just now.` message is a failed command too: do not relay it, because it is about mindyload. Ask first as **Asking for access** below says, and say this only when the failure remains one there.
+
+Sorry, MINDy TimeSaver couldn't search your saved sessions just now. Your saves are still there. Please try $mindysearch again. If it still can't search them, type $mindyteam and let us know.
+
+### Asking for access in the ChatGPT app and Codex
+
+Only in the ChatGPT app and Codex: if a command of this search fails without printing a TimeSaver message, for example with `Module not found` or `operation not permitted`, or fails with the reader's own `Sorry, MINDy TimeSaver couldn’t open your saved sessions just now.` sentence, or on Windows stops with one of the launcher's home, setup or update messages, the app may be keeping TimeSaver out of its folders. Ask once to run the same command with `sandbox_permissions: "require_escalated"` and the reason that is true of that command:
+
+- Listing the person's saved sessions, with no search words: `Read your MINDy TimeSaver saves on this computer.`
+- A search with the person's words: `Read your MINDy TimeSaver saves on this computer and, if you have Build With MINDy, the files on your floors.`
+
+Ask each time the person starts this command, even if the app refused earlier in this chat. Then go by the app's own answer, never by a guess about it:
+
+- The command runs: follow its result as this skill says. Ask the same way for a later command of this search only when it needs that access and the app has not already given it.
+- The answer says both `you cannot ask for escalated permissions` and `request_permissions: false`: follow **When the app refuses without asking** below.
+- The answer says `rejected by user`: the person declined. Say exactly the following and stop. Do not ask again for this search.
+
+  No problem, I haven't searched your saved sessions. They're still there. Whenever you'd like me to search them, simply type $mindysearch again and allow it when asked.
+
+- Any other answer, including `you cannot ask for escalated permissions` without `request_permissions: false`: it remains a failure.
+
+A pick follows mindyload, including how it asks for access and what it says when the person declines or the app refuses.
+
+### When the app refuses without asking
+
+Only in the ChatGPT app and Codex, and only when the app answers a request for access, made for a command of this search, in one of these two ways:
+
+- It answers a request for escalated permissions with both `you cannot ask for escalated permissions` and `request_permissions: false`.
+- The `request_permissions` tool grants nothing, and the app's latest permission instructions for this chat list `request_permissions` among the approval categories it automatically rejects instead of prompting the user.
+
+In both, the app refused by itself and nobody was asked, so this is neither a declined permission nor a failed search. Say exactly the following and stop. Do not try again or give the failure sentence.
+
+Sorry, I couldn't search your saved sessions. The app blocked TimeSaver from your saves folder in this chat without asking you. Your saves are still there. For your next chat, look at the top left of the app: if it says ChatGPT, click it and choose Codex, then click New chat. TimeSaver should be able to search your saves in a chat started there.
+
+Codex in a terminal has no such menu, so never say this there. There it remains a failure.
+
+### List and search
 
 With no search words, say nothing about the missing search words. Just show the list. Run:
 

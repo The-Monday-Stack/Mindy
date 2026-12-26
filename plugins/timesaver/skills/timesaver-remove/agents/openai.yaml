@@ -1,0 +1,3 @@
+interface:
+  display_name: "timesaver-remove"
+  short_description: "Remove MINDy TimeSaver and choose whether to keep your saves."

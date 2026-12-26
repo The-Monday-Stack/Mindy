@@ -1,0 +1,3 @@
+interface:
+  display_name: "mindyteam"
+  short_description: "Send Team MINDy a bug report, feedback or a question."

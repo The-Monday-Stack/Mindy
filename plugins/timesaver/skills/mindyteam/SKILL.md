@@ -4,6 +4,8 @@ description: Use /mindyteam to send Team MINDy a bug report, feedback or a quest
 user-invocable: true
 ---
 
+In the ChatGPT app and Codex, TimeSaver's commands start with `$` in place of `/`. There, every TimeSaver command you show the person starts with `$`, such as `$mindyend` or `$install-mts`, including inside sentences you are told to say exactly and messages you relay. In Claude, keep `/`. A sentence that tells the person what to type in a named app keeps that app's form, such as `type /install-mts in Claude`.
+
 <!-- windows-powershell:start -->
 ### PowerShell on Windows (Windows PowerShell or pwsh)
 

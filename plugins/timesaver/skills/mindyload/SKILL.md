@@ -6,6 +6,10 @@ user-invocable: true
 version: 4.0.1
 ---
 
+When the person gives only this command, with nothing after it, they want to choose what to load: list their saves, ask `Which one do you want to load?`, and wait for their pick. On the local engine route, list them with the `--browse` request, as **No Argument** below says. Run `latest` only when they ask for the latest.
+
+In the ChatGPT app and Codex, TimeSaver's commands start with `$` in place of `/`. There, every TimeSaver command you show the person starts with `$`, such as `$mindyend` or `$install-mts`, including inside sentences you are told to say exactly and messages you relay. In Claude, keep `/`. A sentence that tells the person what to type in a named app keeps that app's form, such as `type /install-mts in Claude`.
+
 <!-- windows-powershell:start -->
 ### PowerShell on Windows (Windows PowerShell or pwsh)
 
@@ -13,7 +17,7 @@ Skip this block unless your commands run through PowerShell on the local Windows
 
 Use the existing workflow, permissions and replies below. For each engine step, use the matching JSON request here in place of its shell command. Use the resolved host path of this active `SKILL.md` from the skill context, expanding the locator if needed. Go up two directories from the folder containing that file to find the plugin. Use that path even if another version is on disk. Put it in a single-quoted PowerShell string, doubling any straight or curly single quote in the path.
 
-Run this PowerShell form with `login: false` where the tool offers it. Replace the entire placeholder line with one JSON request on one line. Substitute each placeholder as a JSON string value, escaping quotes, backslashes and line endings as JSON. Keep the JSON in the literal here-string and each delimiter on its own line. If the tool returns a running process, wait for that process to finish before using its output. If the launcher stops with a home, setup or update message, relay that message under this skill's existing refusal or failure rules and stop. The decisions and commitments request is the one exception: there, any launcher, setup or update message is handled as step 1 below says, and never stops the load. The commitments due request is the same, and is handled as **Commitments due** below says. So is the request that clears a commitment, handled as **Clearing a commitment** below says.
+Run this PowerShell form with `login: false` where the tool offers it. Replace the entire placeholder line with one JSON request on one line. Substitute each placeholder as a JSON string value, escaping quotes, backslashes and line endings as JSON. Keep the JSON in the literal here-string and each delimiter on its own line. If the tool returns a running process, wait for that process to finish before using its output. If the launcher stops with a home, setup or update message, relay that message under this skill's existing refusal or failure rules and stop. In the ChatGPT app and Codex, such a message, or a launcher that stops without one, can also come from the app keeping TimeSaver out of its folders, so first ask as **Asking for access** below says, and relay the message only when the step still stops with it after that, or the asking ends in a failure. The decisions and commitments request is the one exception: there, any launcher, setup or update message is handled as step 1 below says, and never stops the load. The commitments due request is the same, and is handled as **Commitments due** below says. So is the request that clears a commitment, handled as **Clearing a commitment** below says.
 
 ```text
 $plugin = '<absolute plugin folder>'
@@ -141,6 +145,47 @@ With no argument, list the available sessions, saved chats and daily to yearly m
 
 In Claude Code, run the commands below as written: the app replaces `${CLAUDE_PLUGIN_ROOT}` in this skill's text with the installed plugin's absolute path before you see it. It is not a Bash environment variable. In the ChatGPT app and Codex, replace `${CLAUDE_PLUGIN_ROOT}` in each command with the absolute plugin path obtained by moving up two directories from the folder containing this `SKILL.md` supplied by the app. Run that quoted absolute command directly, without setting a shell variable or changing folders.
 
+### Asking for access in the ChatGPT app and Codex
+
+Only in the ChatGPT app and Codex: if a step of this load fails without printing a TimeSaver message, for example with `Module not found` or `operation not permitted`, or fails with the reader's own `Sorry, MINDy TimeSaver couldn’t open your saved sessions just now.` sentence, or on Windows stops with one of the launcher's home, setup or update messages, the app may be keeping TimeSaver out of its folders. Ask once to run the same step with `sandbox_permissions: "require_escalated"` and the reason that is true of that step:
+
+- Listing the person's saves, `latest`, opening a saved session or saved chat, and the decisions and commitments and commitments due requests: `Read your MINDy TimeSaver saves on this computer.`
+- A search with the person's words, the related-memory search included, and opening a hit that has a `source`: `Read your MINDy TimeSaver saves on this computer and, if you have Build With MINDy, the files on your floors.`
+- Clearing a commitment: `Clear this commitment's due date in your MINDy TimeSaver saves folder on this computer.`
+
+Ask each time the person starts this command, even if the app refused earlier in this chat. Each step asks for itself, so the app may ask more than once in one load. Then go by the app's own answer, never by a guess about it:
+
+- The step runs: follow its result as this skill says for that step. Ask the same way for a later step of this load only when it needs that access and the app has not already given it.
+- The answer says both `you cannot ask for escalated permissions` and `request_permissions: false`: follow **When the app refuses without asking** below.
+- The answer says `rejected by user`: the person declined. When the step finds or opens their saves, say exactly the following and stop. Do not ask again in this load.
+
+  No problem, I haven't opened your saved sessions. They're still there. Whenever you'd like me to open them, simply type $mindyload again and allow it when asked.
+
+- Any other answer, including `you cannot ask for escalated permissions` without `request_permissions: false`: it remains a failure.
+
+The decisions and commitments step, the commitments due step and clearing a commitment answer in their own ways, as each says below.
+
+The related memory answers in its own way too, once this load has already opened the memory the person wanted. When the person declines the search for it or the opening of it, or the app refuses either without asking, the declined and refused words would be untrue, so do not say them. Present what was opened as usual, without a related session, and say nothing about it.
+
+### When the app refuses without asking
+
+Only in the ChatGPT app and Codex, and only when the app answers a request for access, made for a step that finds or opens the person's saves, other than finding or opening a related memory once the wanted one is open, or looking for a commitment to clear, in one of these two ways:
+
+- It answers a request for escalated permissions with both `you cannot ask for escalated permissions` and `request_permissions: false`.
+- The `request_permissions` tool grants nothing, and the app's latest permission instructions for this chat list `request_permissions` among the approval categories it automatically rejects instead of prompting the user.
+
+In both, the app refused by itself and nobody was asked, so this is neither a declined permission nor a failed load. Say exactly the following and stop. Do not try again or give the failure sentence.
+
+Sorry, I couldn't open your saved sessions. The app blocked TimeSaver from your saves folder in this chat without asking you. Your saves are still there. For your next chat, look at the top left of the app: if it says ChatGPT, click it and choose Codex, then click New chat. TimeSaver should be able to open your saves in a chat started there.
+
+Codex in a terminal has no such menu, so never say this there. There it remains a failure.
+
+### One last message
+
+When your turn ends, the app can fold away or shorten everything you said before your last command, so the person may see only your last message as you wrote it. This holds in every app. Run every command this load needs first, including the search for a related session, opening it and **Commitments due**. Then give one last message that holds the whole answer: everything this skill says to show, ending with the last line it gives, and any commitments due under that. Never put anything the person needs to read before a command, and run nothing after that message. A short line that a command needs, such as one asking the person to allow it, still comes before that command.
+
+Run **Commitments due** once in a load and wait for its result: not again when the person picks from a list, and not at all when the load itself stopped. For it, the items the decisions and commitments step returned count as already shown. When there are no commitments to show, or that step fails, or the person or the app refuses it, leave it out without a word and still give the whole answer.
+
 ### Usage
 
 ```
@@ -156,7 +201,7 @@ mindyload
 
 ### Loading Modes
 
-The skill operates in two modes based on how specific the request is. After the answer in either mode, do **Commitments due** below once:
+The skill operates in two modes based on how specific the request is. In either mode, do **Commitments due** below once, before the answer, as **One last message** above says:
 
 **Read mode**: the user names an exact saved memory file (or gives its path). Read it in full. Show the most recent related MINDy TimeSaver session (summary + next actions only).
 
@@ -176,7 +221,7 @@ The skill operates in two modes based on how specific the request is. After the 
 
    Show each item in the order returned. Start it with `Decision, saved <date>` or `Commitment, saved <date>`, with the `saved` date as a person writes it, for example `1 December 2026`. That is when it was saved, never a due date. When the item has a `due` date, add it to the same line, written the same way: `Commitment, saved <date>, due <date>`. When `personWords` is present, show `Your words:` and then those words in quotation marks, copied exactly, without changing, shortening or correcting a single character. When `aiReading` is present, show `Your AI's reading:` and then the reading on its own line, never mixed into their words. When `personWords` is null, say `Your own words aren't available for this one, only your AI's reading.` before the reading. Never present the AI's reading as the person's words. When `moreItems` is greater than zero, end with `There are <moreItems> more. Tell me a topic or a time to narrow them down.`
 
-   This step is optional. It is unavailable when `items` is empty, or when the command exits with a status other than 0, prints nothing, prints anything other than that JSON, or prints a launcher, setup, update or refusal message, including `MTS_SAVE_REFUSED`. Then answer from their saved sessions with the memory search below as usual, and say nothing about this step: do not relay its message, retry it or stop the load. The refusal and failure rules elsewhere in this skill apply to the reader's other commands, never to this one.
+   This step is optional. It is unavailable when `items` is empty, or when the command exits with a status other than 0, prints nothing, prints anything other than that JSON, or prints a launcher, setup, update or refusal message, including `MTS_SAVE_REFUSED`. Then answer from their saved sessions with the memory search below as usual, and say nothing about this step: do not relay its message, retry it or stop the load. The refusal and failure rules elsewhere in this skill apply to the reader's other commands, never to this one. In the ChatGPT app and Codex, this step asks first as **Asking for access** above says when it fails in a way named there. When the person declines, say the declined words there and stop the load. Whatever else the app answers, a refusal without asking included, the step is unavailable as above.
 
    For any other request, skip this step and route as below.
 
@@ -268,19 +313,19 @@ If the user types mindyload with no argument, list the available sessions, saved
 
 For each returned item, show its `label` as ordinary text, exactly as returned, for example: `5 October 2026, timesaver test followup`. Never show its `path`, a filename, or code formatting. Keep its path only to read the chosen item. Do not read any files. Nothing gets read into context until the user picks. Only a picked hit with `source` may load outside memory, through the same `--path` reader. Otherwise do not load files outside MINDy TimeSaver memory. Do not change files during mindyload. The one exception is **Clearing a commitment** below, which TimeSaver itself records only when the person asks.
 
-That rule is about saved sessions and other files. The **Commitments due** reminder below still runs: do it once, after this answer is on screen, its question `Which one do you want to load?` included, before the person picks, and not again after the pick.
+That rule is about saved sessions and other files. The **Commitments due** reminder below still runs: do it once, before you give this answer and its question `Which one do you want to load?`, as **One last message** above says, and not again after the pick.
 
-If the reader returns `MTS_SAVE_REFUSED`, relay its following message word for word, hide the marker and stop. If it says the request isn't one TimeSaver's reader knows, nothing was read: run the command again once, exactly as written in this skill, and say nothing about it to the person. Otherwise, if the reader fails, say exactly: `Sorry, MINDy TimeSaver couldn’t open your saved sessions just now. Your saves are still there. Please try /mindyload again. If it still can’t open them, type /mindyteam and let us know.`
+If the reader returns `MTS_SAVE_REFUSED`, relay its following message word for word, hide the marker and stop. If it says the request isn't one TimeSaver's reader knows, nothing was read: run the command again once, exactly as written in this skill, and say nothing about it to the person. Otherwise, if the reader fails, say exactly: `Sorry, MINDy TimeSaver couldn’t open your saved sessions just now. Your saves are still there. Please try /mindyload again. If it still can’t open them, type /mindyteam and let us know.` In the ChatGPT app and Codex, ask first as **Asking for access** above says, and give this sentence only when the failure remains one there.
 
 ### Commitments due
 
-Do this once in every load, only after this load's own answer is on screen, its last line included, and whatever the person asked to load. The load never waits for it.
+Do this once in every load, whatever the person asked to load, after the load's other commands and before its answer, and wait for its result, as **One last message** above says. What it finds goes under this load's own answer, after its last line.
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" timesaver-install/runtime/read-events.ts --due today
 ```
 
-When the decisions and commitments step has just shown items in this load, run this instead, with the same `--kind`, dates and topic words as that step used, so what is already on screen is left out and not counted:
+When the decisions and commitments step has just shown items in this load, run this instead, with the same `--kind`, dates and topic words as that step used, so what this answer already shows is left out and not counted:
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" timesaver-install/runtime/read-events.ts --due today --kind both --saved-from any --saved-to any --about - <<'MTS_TOPIC'
@@ -288,15 +333,17 @@ When the decisions and commitments step has just shown items in this load, run t
 MTS_TOPIC
 ```
 
-Either returns JSON with `items`, the person's commitments that are due, the ones due today first, then the most recently due, at most five, and `moreItems`, how many more are due and not on screen. When there are any, show `You have commitments due:`, or `You have a commitment due:` when there is only one, then each item in the order returned. Start each with `Due today` when its `dueToday` is true, otherwise with `Was due <date>`, with the `due` date as a person writes it, for example `Was due 16 December 2026`. Then show `Your words:` and `Your AI's reading:` exactly as the decisions and commitments step does, including what it says when `personWords` is null. When `moreItems` is 1, end with `There is 1 more due. Ask me for your commitments to see it.` When it is greater than 1, end with `There are <moreItems> more due. Ask me for your commitments to see them.` Add no question, advice or comment of your own, and do not run this again when the person picks from a list.
+Either returns JSON with `items`, the person's commitments that are due, the ones due today first, then the most recently due, at most five, and `moreItems`, how many more are due and not shown. When there are any, show `You have commitments due:`, or `You have a commitment due:` when there is only one, then each item in the order returned. Start each with `Due today` when its `dueToday` is true, otherwise with `Was due <date>`, with the `due` date as a person writes it, for example `Was due 16 December 2026`. Then show `Your words:` and `Your AI's reading:` exactly as the decisions and commitments step does, including what it says when `personWords` is null. When `moreItems` is 1, end with `There is 1 more due. Ask me for your commitments to see it.` When it is greater than 1, end with `There are <moreItems> more due. Ask me for your commitments to see them.` Add no question, advice or comment of your own, and do not run this again when the person picks from a list.
 
-This step is optional. When `items` is empty, or the command exits with a status other than 0, prints nothing, prints anything other than that JSON, or prints a launcher, setup, update or refusal message, including `MTS_SAVE_REFUSED`, say nothing about it: do not relay its message, retry it or change the load's answer. The refusal and failure rules elsewhere in this skill apply to the reader's other commands, never to this one. When the load itself stopped on a refusal or failure, skip this step.
+This step is optional. When `items` is empty, or the command exits with a status other than 0, prints nothing, prints anything other than that JSON, or prints a launcher, setup, update or refusal message, including `MTS_SAVE_REFUSED`, say nothing about it: do not relay its message, retry it or change the load's answer. The refusal and failure rules elsewhere in this skill apply to the reader's other commands, never to this one. When the load itself stopped on a refusal or failure, skip this step. In the ChatGPT app and Codex, this step may ask as **Asking for access** above says. Whatever the app or the person answers, a declined request or a refusal without asking included, say nothing about it.
 
 ### Clearing a commitment
 
 Use this when, at any point in this chat, the person says in ordinary words that a commitment of theirs is done, dropped, cancelled or no longer wanted, for example `I sent Sam the draft yesterday`, `that one's done`, `forget the Sam draft, I'm not doing it` or `clear that one`. It does not matter whether they did it. Clearing it stops it coming up when they load. It never deletes or changes their saved words: when they ask what they committed to, give those words back exactly as saved, with no due date. Clear only what they ask you to, and never ask whether something was done.
 
 Look only at commitments with both a `due` date and an `entryId`, and keep each `entryId` internal: never show it. First look at the ones already returned in this chat. When none of them matches, run the decisions and commitments request with `--kind commitment`, `--saved-from any`, `--saved-to any` and no topic words. When nothing it returns matches and its `moreItems` is above 0, run it again with `--saved-to` set to the oldest `saved` date returned so far, and look at the items you have not seen yet. Keep going while nothing matches, `moreItems` is above 0 and each run returns an item you have not seen.
+
+In the ChatGPT app and Codex, each request here may ask as **Asking for access** above says: looking for the commitment with the first reason, and clearing it with its own reason. When the person declines either one, say exactly `No problem, nothing has changed, so that commitment may still come up when you load. Whenever you'd like to clear it, tell me again and allow it when asked.` and change nothing. When the app refuses to clear it without asking anyone, in either of the two ways **When the app refuses without asking** above lists, give the sentence below for a clear that fails. When it refuses the look for the commitment that way, nothing can be cleared, so follow the next paragraph.
 
 When this TimeSaver can't clear one, say nothing about clearing and change nothing. That is when the request exits with a status other than 0, prints nothing, prints anything other than its JSON or prints a launcher, setup, update or refusal message, when it returns no items, or when its items have no `entryId`, as with Events off or an older TimeSaver.
 

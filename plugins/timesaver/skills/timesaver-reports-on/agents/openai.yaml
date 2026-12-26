@@ -1,0 +1,3 @@
+interface:
+  display_name: "timesaver-reports-on"
+  short_description: "Allow MINDy TimeSaver bug reports while saving is on."

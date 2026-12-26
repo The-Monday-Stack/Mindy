@@ -19,15 +19,62 @@ generic="Please type /install-mts to try setting up TimeSaver again."
 update_offer="Would you like me to check for a MINDy TimeSaver update?"
 # Deckard's words, 11 December 2026: a repair that put back how the apps find TimeSaver says so.
 registration_repaired="I repaired MINDy TimeSaver so your apps can find it again."
+# Deckard's words, 26 December 2026, on their way to Mike: the ChatGPT app or the Codex app on "Ask for approval" does not
+# let setup replace a saves folder that is already there. Kept here and once in the install-mts skill, held equal by
+# setup-chat.test.ts.
+ask_for_approval="MINDy TimeSaver can't be set up or updated here while the app is on \"Ask for approval\". Nothing has changed, and your saves are still there. Click Ask for approval under the message box and choose Approve for me. Then type /install-mts again. When setup has finished, you can switch back to Ask for approval."
 
 host_ui() {
  origin=$(printf '%s' "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" | tr '[:upper:]' '[:lower:]')
  case "$origin" in *chatgpt*) printf '%s' chatgpt-app; return ;; esac
  case "${CODEX_CLI_PATH:-}" in
-  */ChatGPT.app/Contents/*) printf '%s' chatgpt-app ;;
-  */Codex.app/Contents/*) printf '%s' codex-app ;;
-  *) printf '%s' unknown ;;
+  */ChatGPT.app/Contents/*) printf '%s' chatgpt-app; return ;;
+  */Codex.app/Contents/*) printf '%s' codex-app; return ;;
  esac
+ # The ChatGPT app of December 2026 calls itself "Codex Desktop" or "codex_work_desktop"
+ # and gives no CODEX_CLI_PATH. It always gives a name and Codex in a terminal gives none,
+ # so any name but those of Codex's other programs is the app, a later new name too.
+ # Keep in step with inChatGPTApp in runtime/codex-hooks-check.ts.
+ case "$origin" in
+  ''|codex_vscode|codex-tui|codex_tui|codex_cli_rs|codex_exec) printf '%s' unknown ;;
+  *) printf '%s' chatgpt-app ;;
+ esac
+}
+# shown_words: TimeSaver's commands start with / in Claude and with $ in the
+# ChatGPT app and Codex. It reads a message about to be shown and swaps the /
+# that starts one of TimeSaver's own command names for $ when the app is the
+# ChatGPT app or Codex. Claude, or an app not known, gets the text unchanged.
+# The same rules as plugin/scripts/shown-commands.ts, in the same words in
+# timesaver-setup.sh and bun-runtime.sh: keep the three in step.
+shown_words() {
+ case "${CLAUDE_CODE_ENTRYPOINT:-}" in desktop|claude-desktop|claude-app) cat; return ;; esac
+ if [ -n "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then cat; return; fi
+ if [ -z "${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}${CODEX_CLI_PATH:-}${CODEX_SANDBOX:-}" ] && { [ -z "${PLUGIN_ROOT:-}" ] || [ -n "${CLAUDE_PROJECT_DIR:-}" ]; }; then cat; return; fi
+ LC_ALL=C awk '
+  BEGIN { n = split("install-mts mindyend mindyhelp mindyload mindysave mindysearch mindyteam timesaver-off timesaver-on timesaver-remove timesaver-reports-off timesaver-reports-on", names, " ") }
+  # A sentence that names Claude says what to type in Claude, so it keeps /.
+  function shown(sentence,   out, at, char, k, name, after) {
+   if (index(sentence, "Claude")) return sentence
+   out = ""
+   for (at = 1; at <= length(sentence); at++) {
+    char = substr(sentence, at, 1)
+    # A / after a letter, digit, _, ., :, /, ~ or - is in a path or a web address.
+    if (char == "/" && (at == 1 || !index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:/~-", substr(sentence, at - 1, 1)))) {
+     for (k = 1; k <= n; k++) {
+      name = names[k]; after = substr(sentence, at + 1 + length(name), 1)
+      if (substr(sentence, at + 1, length(name)) == name && (after == "" || !index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-/", after))) { char = "$"; break }
+     }
+    }
+    out = out char
+   }
+   return out
+  }
+  # A sentence ends at a full stop, ! or ? followed by spaces or tabs, or at the end of a line.
+  {
+   line = $0; out = ""
+   while (match(line, /[.!?][ \t]+/)) { out = out shown(substr(line, 1, RSTART + RLENGTH - 1)); line = substr(line, RSTART + RLENGTH) }
+   print out shown(line)
+  }'
 }
 
 folder_place() {
@@ -55,8 +102,22 @@ folder_place() {
   *) printf 'in a folder called %s, inside %s' "$name" "${parent##*/}" ;;
  esac
 }
+# Item 2c of the 1.13.4 release ask, Mycroft's words (25 December 2026, on Deckard's yes). Said in Claude, after the
+# welcome or setup's own lines, when this run has just put TimeSaver in Codex's plugins, which are the ChatGPT app's
+# too, and the ChatGPT app is on this computer. Codex in a terminal, the ChatGPT app itself and a person with only Claude
+# read nothing new.
+tell_chatgpt_app_hooks() {
+ [ "${codex_newly_on:-false}" = true ] && [ "${chatgpt_app_present:-false}" = true ] || return 0
+ if ! started_from_claude; then return 0; fi
+ printf '%s\n' 'MINDy TimeSaver is in the ChatGPT app too. To let it save long chats there on its own, open the ChatGPT app, click your account name at the bottom left, then Settings. Type hook in the search box and click Hooks. If MINDy TimeSaver says "need review", click it, then Trust all. Then start a new chat there.'
+}
+# Whether setup was started from Claude, known as shown_words knows it.
+started_from_claude() {
+ case "${CLAUDE_CODE_ENTRYPOINT:-}" in desktop|claude-desktop|claude-app) return 0 ;; esac
+ [ -n "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}" ]
+}
 print_welcome() {
- printf '%s\n' "MINDy TimeSaver is ready. It works in whatever folder you open the app in, and everything goes into one memory. Start a session with /mindyload, and type /mindyend when you finish to save it. TimeSaver saves when you ask it to: simply type /mindyend at the end of a session, or /mindysave to keep the words of a chat. In the ChatGPT app and Codex, it also saves a long chat for you just before the app shortens it, so nothing gets lost. And from what you've saved, it keeps your daily to yearly summaries up to date for you."
+ printf '%s\n' "MINDy TimeSaver is ready. It works in whatever folder you open the app in, and everything goes into one memory. Start a session with /mindyload, and type /mindyend when you finish to save it. TimeSaver saves when you ask it to: simply type /mindyend at the end of a session, or /mindysave to keep the words of a chat. In the ChatGPT app and Codex, it also saves a long chat for you just before the app shortens it, so nothing gets lost. And from what you've saved, it keeps your daily to yearly summaries up to date for you." | shown_words
 }
 
 # Use the same installed-record/transaction check as setup, with its existing
@@ -72,7 +133,8 @@ help_setup_finished() {
   ' "$HOME/.timesaver/writer/install-change.json") >/dev/null 2>&1 || return 1
  fi
 }
-show_help() {
+show_help() { help_words | shown_words; }
+help_words() {
  cat <<'MTS_HOW_TO_START'
 Type /mindyend at the end of a session to save it.
 Use /mindysave to keep the words of a chat.
@@ -94,7 +156,7 @@ Use /mindyhelp for a reminder of these instructions.
 Here's what to do right now to immediately save time with your TimeSaver...
 
 1. Choose at least three of your most important recent sessions where you had ideas and made decisions which you don't want to forget and you want a future AI to know.
-2. Open one of these chats. If typing / there doesn’t show /mindyend, sorry it’s missing. Please go to another chat and come back to this one. If it still doesn’t show, close the app completely and open it again.
+2. Open one of these chats. If typing /mindyend there doesn’t show it in the list, sorry it’s missing. Please go to another chat and come back to this one. If it still doesn’t show, close the app completely and open it again.
 3. Type /mindyend at the bottom of the chat.
 4. MINDy will save every time you asked, decided or did something important to your TimeSaver.
 5. When you want to pick up that project again, type /mindyload [subject] or /mindyload alone to select a saved session.
@@ -130,6 +192,59 @@ content_root_reader='
    const state = path ? await Bun.file(path).json() : {};
    process.stdout.write(typeof state.contentRoot === "string" ? state.contentRoot : process.env.HOME + "/timesaver");
 '
+# Installing replaces the saves folder as a whole: the installer moves it aside and puts the new one in its place. The
+# ChatGPT app and the Codex app on "Ask for approval" let a command write only inside the folders it was granted, never
+# move one of them, so a folder with a one-off name is made beside the saves folder and removed again first, before
+# anything is asked of the server or changed. It exits 0 when that was allowed, 2 when the app refused it, 3 when
+# something else did (setup then goes on as before) and 4 when the folder was made and could not be removed.
+saves_parent_check='
+ use Errno;
+ my $parent = $ARGV[0];
+ for (1 .. 10) {
+  my $name = sprintf(".timesaver-setup-check-%d-%08x", $$, int(rand(4294967295)));
+  if (mkdir("$parent/$name", 0700)) {
+   exit 0 if rmdir("$parent/$name");
+   print STDERR "made $name beside the saves folder for its check and could not remove it: $!\n";
+   exit 4;
+  }
+  next if $!{EEXIST};
+  my $why = "$!";
+  if ($!{EPERM}) {
+   # The privacy settings of the Mac refuse reading the folder too, where the app lets setup read. A locked folder
+   # (the user and system lock and append-only marks, 0x60006) refuses a new folder in the same words.
+   my $flags;
+   if (open(my $look, "-|", "/usr/bin/stat", "-f", "%f", $parent)) { $flags = <$look>; close($look) or undef $flags; }
+   if (opendir(my $listing, $parent) && defined $flags && $flags =~ /^[0-9]+\s*$/ && !($flags & 0x60006)) {
+    print STDERR "the app refused a folder beside the saves folder: $why\n";
+    exit 2;
+   }
+  }
+  print STDERR "could not make a folder beside the saves folder for its check: $why\n";
+  exit 3;
+ }
+ print STDERR "found a folder of the same name beside the saves folder ten times\n";
+ exit 3;
+'
+# A removal that keeps the saves takes TimeSaver's own Bun away and leaves the record of where they are, which may be a
+# folder the person chose. The Mac's Perl reads that place here, in the order content_root_reader has. It prints nothing
+# when there is no record it can read, and the folder named timesaver in the home folder is then the one that counts.
+kept_place_reader='
+ use JSON::PP;
+ for my $name ("install-state.json", "kept-saves.json") {
+  open(my $file, "<", "$ARGV[0]/$name") or next;
+  my $state = eval { local $/; JSON::PP->new->utf8->decode(<$file>) };
+  my $place = ref($state) eq "HASH" ? $state->{contentRoot} : undef;
+  if (defined $place && !ref($place)) { utf8::encode($place); print $place; }
+  exit 0;
+ }
+'
+# Only there, on a Mac: Claude, a PC and Codex in a terminal go on as before.
+in_the_app() {
+ [ "${windows:-false}" = false ] || return 1
+ if started_from_claude; then return 1; fi
+ case "$(host_ui)" in chatgpt-app|codex-app) return 0 ;; esac
+ return 1
+}
 if [ "${1:-}" = "--host-ui" ]; then host_ui; printf '\n'; exit 0; fi
 if [ "${1:-}" = "--setup-stage" ]; then
  if [ -f "$HOME/.timesaver/setup-progress.json" ] && [ -x "$HOME/.timesaver/bin/bun" ]; then
@@ -158,9 +273,9 @@ while [ "$#" -gt 0 ]; do
   --account-plugin) account_plugin=true; shift ;;
   --chosen-action)
    shift; chosen_action=${1:-}
-   [ "$chosen_action" = update ] || { printf '%s\n' 'Type /install-mts to set up MINDy TimeSaver.'; exit 1; }
+   [ "$chosen_action" = update ] || { printf '%s\n' 'Type /install-mts to set up MINDy TimeSaver.' | shown_words; exit 1; }
    shift ;;
-  *) printf '%s\n' 'Type /install-mts to set up MINDy TimeSaver.'; exit 1 ;;
+  *) printf '%s\n' 'Type /install-mts to set up MINDy TimeSaver.' | shown_words; exit 1 ;;
  esac
 done
 
@@ -177,9 +292,9 @@ cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
 exec 8>&1
 # The stop record is kept on this computer first. The report to MINDY's install
 # server goes only after the person has their reply (see send_report).
-stop_setup() { trap '' HUP INT TERM; finished=true; report_stop "$1" || :; stop_steps; cleanup 1; printf '%s\n' "$1" >&8; send_report; exit 1; }
+stop_setup() { trap '' HUP INT TERM; finished=true; report_stop "$1" || :; stop_steps; cleanup 1; printf '%s\n' "$1" | shown_words >&8; send_report; exit 1; }
 on_signal() { stop_setup "Sorry, setup stopped while $step. $interrupted"; }
-on_exit() { status=$?; stop_steps; if [ "$status" != 0 ] && [ "$finished" = false ]; then report_stop "Sorry, setup stopped while $step. $generic" || :; fi; cleanup "$status"; if [ "$status" != 0 ] && [ "$finished" = false ]; then printf '%s\n' "Sorry, setup stopped while $step. $generic" >&8; send_report; fi; }
+on_exit() { status=$?; stop_steps; if [ "$status" != 0 ] && [ "$finished" = false ]; then report_stop "Sorry, setup stopped while $step. $generic" || :; fi; cleanup "$status"; if [ "$status" != 0 ] && [ "$finished" = false ]; then printf '%s\n' "Sorry, setup stopped while $step. $generic" | shown_words >&8; send_report; fi; }
 # Interruption is handled from here on.
 trap on_signal HUP INT TERM
 
@@ -636,9 +751,12 @@ owner_runner='
   lookedAt = now;
   if (still >= stallMs) { fs.writeFileSync(stalledMarker, "no progress\n"); process.exit(124); }
  }, lookMs);
+ // A question an app answers at once, asked where its progress cannot be seen: no answer in the same time is a stall. The
+ // command is ended here, because on a PC it is outside the group that the step ends.
+ if (mode === "answer") setTimeout(() => { fs.writeFileSync(stalledMarker, "no answer\n"); child.kill("SIGKILL"); process.exit(124); }, stallMs);
  child.on("exit", status => process.exit(status ?? 1));
 '
-# Usage: run_owned <folder> <watch|hold> <activity> <command...>.
+# Usage: run_owned <folder> <watch|answer|hold> <activity> <command...>.
 run_owned() {
  owned_directory=$1; owned_mode=$2; owned_activity=$3; shift 3
  rm -f "$tmp/app-stalled"
@@ -649,8 +767,9 @@ run_owned() {
  remember_tool_error "$owned_status" "$step_files.err" "$step_files.stdout"
  return "$owned_status"
 }
-# An app's plugin command, watched for progress.
-run_app_in() { app_directory=$1; shift; run_owned "$app_directory" watch "$step" "$@"; }
+# An app's plugin command, watched for progress, or given a time to answer in.
+app_watch=watch
+run_app_in() { app_directory=$1; shift; run_owned "$app_directory" "$app_watch" "$step" "$@"; }
 run_app() { run_app_in "$tmp" "$@"; }
 # A step of setup's own that may start processes of its own.
 run_step() { run_owned "$tmp" hold "$step" "$@"; }
@@ -856,7 +975,8 @@ MTS_STOP_REPORT
 	) >/dev/null 2>&1 8>&- &
 	pending_report=
 }
-fail_as() { finished=true; reason="Sorry, setup stopped while $step. $1"; report_stop "$reason" || :; printf '%s\n' "$reason"; send_report; exit 1; }
+# The stop is kept and reported as written. Only the line the person reads shows the app's commands.
+fail_as() { finished=true; reason="Sorry, setup stopped while $step. $1"; report_stop "$reason" || :; printf '%s\n' "$reason" | shown_words; send_report; exit 1; }
 # 28 means not one byte arrived for 2 minutes (see gate_transfer).
 fail_transfer() { if [ "$1" = 28 ]; then fail_as "$stalled_transfer"; fi; fail_as "$unreachable"; }
 
@@ -881,7 +1001,7 @@ plugin_root=$({ CDPATH= cd -- "$(dirname "$0")/.." && pwd -P; } 2>"$tmp/plugin-r
 home=${HOME:-}
 [ -n "$home" ] || fail_as "$generic"
 step='checking this computer can run MINDy TimeSaver'
-[ "$(uname -s)" = Darwin ] || [ "${windows:-false}" = true ] || fail_as 'Setup needs to run on this computer. Click the </> button, choose This computer and run /install-mts there.'
+[ "$(uname -s)" = Darwin ] || [ "${windows:-false}" = true ] || fail_as 'Setup needs to run on this computer. Click the </> button, choose Local (older versions say This computer) and run /install-mts there.'
 if [ "${windows:-false}" = true ]; then
  # Git for Windows has no /usr/bin/curl and no shasum. Use the one Windows ships, by its fixed place and not through the
  # PATH, and a shasum that calls Git's own sha256sum and sha512sum, so every check below is the same check.
@@ -906,6 +1026,26 @@ step='finding your saves folder'
 read_content_root || fail_as "$generic"
 if [ -x "$home/.timesaver/bin/bun" ] && [ ! -f "$home/.timesaver/install-transaction.json" ] && { [ -f "$home/.timesaver/install-state.json" ] || [ -f "$home/.timesaver/kept-saves.json" ]; }; then
  [ -d "$content_root" ] || fail_as "MINDy TimeSaver cannot reach your saves folder $(folder_place). Reconnect its disk or cloud folder, then try again. Your existing saves have not been changed."
+fi
+# See saves_parent_check. The app's refusal ends setup here with no stop note or report: either would write in
+# .timesaver or ask a server, and the person's own setting is the cause. Anything else goes on as before, apart from a
+# folder that was made and could not be removed, which stops with setup's ordinary words and a report saying so.
+if in_the_app; then
+ saves_now=$content_root
+ if [ ! -x "$home/.timesaver/bin/bun" ]; then
+  held "$perl_program" -e "$kept_place_reader" "$home/.timesaver" >"$tmp/kept-place" 2>/dev/null || last_tool_error=
+  [ ! -s "$tmp/kept-place" ] || saves_now=$(cat "$tmp/kept-place")
+ fi
+ if [ -d "$saves_now" ]; then
+  check_status=0
+  held "$perl_program" -e "$saves_parent_check" "$(dirname "$saves_now")" >/dev/null 2>&1 || check_status=$?
+  case "$check_status" in
+   0) ;;
+   2) finished=true; printf '%s\n' "$ask_for_approval" | shown_words; exit 1 ;;
+   4) fail_as "$generic" ;;
+   *) last_tool_error= ;;
+  esac
+ fi
 fi
 state_root="$home/.timesaver"
 # A writer approval pause has installation state, but its original setup is
@@ -1114,7 +1254,9 @@ if [ "$recovered_current" = false ]; then
 fi
 
 if [ -f "$install_result" ] && grep -q '"writerMessage"' "$install_result"; then
- run_step "$bun" -e 'const r=await Bun.file(process.argv[1]).json();if(r.writerMessage)console.log(r.writerMessage);' "$install_result"
+ # The Writer's words are kept with / and show the app's commands only here, as the person reads them.
+ # If the plugin's copy of the swap cannot be loaded, the words are shown as kept, so this step stops setup only where it did before.
+ run_step "$bun" -e 'const r=await Bun.file(process.argv[1]).json();if(r.writerMessage){let shown=r.writerMessage;try{shown=(await import(process.argv[2])).shownCommands(shown)}catch{}console.log(shown)}' "$install_result" "$plugin_root/scripts/shown-commands.ts"
  if grep -q '"writerPending":true' "$install_result"; then finished=true; exit 0; fi
 fi
 marketplace="$state_root/plugin-marketplace"
@@ -1129,9 +1271,91 @@ codex_present=false
 # Claude's installer on Windows leaves its folder off the PATH, but Claude Code names its own program for what it runs.
 if [ "${windows:-false}" = true ] && ! command -v claude >/dev/null 2>&1 && [ -n "${CLAUDE_CODE_EXECPATH:-}" ]; then PATH="$PATH:$(dirname "$(cygpath -u "$CLAUDE_CODE_EXECPATH")")"; export PATH; fi
 if command -v claude >/dev/null 2>&1; then claude_present=true; fi
-app_codex=${CODEX_CLI_PATH:-}
-if ! command -v codex >/dev/null 2>&1 && [ -x "$app_codex" ] && [ "${app_codex##*/}" = codex ]; then PATH="$PATH:${app_codex%/codex}"; export PATH; fi
+# Codex: on PATH, then the program the app names in CODEX_CLI_PATH or, as today's app does, in
+# CODEX_APP_RUNTIME_CLI_PATH, then on a Mac the one inside each app, tried in /Applications and then in
+# ~/Applications before the next: the ChatGPT app's two before the old Codex app's. On a PC, after the two
+# names, the one in the ChatGPT app's registered package (registered_app_codex below). run_app calls codex
+# by name, so the folder of the one found goes on the end of PATH. The same places, in the same order, as
+# MY-MIND/MY-SYSTEM/utilities/mts-codex-program.ts and mindy-setup.sh: a test holds the three together.
+codex_app_programs='ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex ChatGPT.app/Contents/Resources/codex-cli/bin/codex Codex.app/Contents/Resources/codex'
+# Tests name their own folder in place of the computer's root, as the installer does, so no test finds an app on the computer running it.
+case "${MTS_SYSTEM_TEST_ROOT:-}" in /*) applications="$MTS_SYSTEM_TEST_ROOT/Applications" ;; *) applications=/Applications ;; esac
+case "$home" in /*) home_applications="$home/Applications" ;; *) home_applications=$applications ;; esac
+# A whole path to a program named codex, or codex.exe on a PC, whose Windows path is read in the shell's own form
+# (left in codex_named).
+codex_program_named() {
+ codex_named=$1
+ if [ "${windows:-false}" = true ]; then
+  case "$codex_named" in [A-Za-z]:[\\/]*|[\\/]*) ;; *) return 1 ;; esac
+  codex_named=$(cygpath -u "$codex_named" 2>/dev/null) || return 1
+ fi
+ case "$codex_named" in /*) ;; *) return 1 ;; esac
+ case "${codex_named##*/}" in codex) ;; codex.exe) [ "${windows:-false}" = true ] || return 1 ;; *) return 1 ;; esac
+ [ -f "$codex_named" ] && [ -x "$codex_named" ]
+}
+# On a PC the ChatGPT app keeps codex.exe in its own versioned package, never on PATH, and names it only to what it runs
+# itself. This leaves in app_codex_folder the folder of the newest package registered to this person that holds one.
+# The registry key, the package names and the place inside a package are findWindowsAppCodex's in
+# MY-MIND/MY-SYSTEM/utilities/inference.ts: a test holds the two together. A registry that cannot be read means only that
+# nothing is found here, and says nothing.
+app_packages_key='HKEY_CURRENT_USER\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages'
+app_package_pattern='^OpenAI\.Codex_([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)_[A-Za-z0-9]+__[a-z0-9]+$'
+app_package_codex='app/resources/codex.exe'
+registered_app_codex() {
+ app_codex_folder=
+ # reg.exe by its fixed place, not through the PATH. A test's own folder in place of the computer's root holds that test's
+ # stand-in, so this computer's registry is not read then.
+ windows_folder=${SYSTEMROOT:-C:\\Windows}
+ if [ -n "${MTS_SYSTEM_TEST_ROOT:-}" ]; then windows_folder="$MTS_SYSTEM_TEST_ROOT/Windows"; fi
+ if ! windows_folder=$(cygpath -u "$windows_folder" 2>/dev/null); then return 1; fi
+ if ! program_files=$(cygpath -u "${ProgramW6432:-${PROGRAMFILES:-${SYSTEMDRIVE:-C:}\\Program Files}}" 2>/dev/null); then return 1; fi
+ # Git Bash would turn /f and /k into paths, so its rewriting is switched off for this one call. reg.exe exits 1 both when no
+ # package matches and when it cannot read the key: nothing is found either way. Its closing line is in the PC's own
+ # language and is never read.
+ if ! registry_lines=$(MSYS2_ARG_CONV_EXCL='*' "$windows_folder/System32/reg.exe" query "$app_packages_key" /f OpenAI.Codex_ /k 2>/dev/null </dev/null); then return 1; fi
+ # Newest first, each part of the version by number: 26.1218 is newer than 26.999. The first part follows "Codex_".
+ if ! app_packages=$({ printf '%s\n' "$registry_lines" | tr -d '\r' | while IFS= read -r registry_line; do
+   case "$registry_line" in ("$app_packages_key"\\*) printf '%s\n' "${registry_line#"$app_packages_key"\\}" ;; esac
+  done | LC_ALL=C grep -E "$app_package_pattern" | LC_ALL=C /usr/bin/sort -s -t . -k 2.7,2nr -k 3,3nr -k 4,4nr -k 5,5nr; } 2>/dev/null); then return 1; fi
+ for app_package in $app_packages; do
+  app_package_program="$program_files/WindowsApps/$app_package/$app_package_codex"
+  if [ -f "$app_package_program" ] && [ -x "$app_package_program" ]; then app_codex_folder=${app_package_program%/*}; return 0; fi
+ done
+ return 1
+}
+# Whether the ChatGPT app is on this computer. On a PC its registered package tells, looked for even when codex itself is
+# found another way. On a Mac its own copy of codex tells, below.
+app_codex_folder=
+chatgpt_app_present=false
+if [ "${windows:-false}" = true ] && registered_app_codex; then chatgpt_app_present=true; fi
+codex_folder=
+# True when codex is neither on PATH nor named by the app setup runs in: one found then was found only inside an app.
+codex_only_in_app=false
+if ! command -v codex >/dev/null 2>&1; then
+ for codex_value in "${CODEX_CLI_PATH:-}" "${CODEX_APP_RUNTIME_CLI_PATH:-}"; do
+  if codex_program_named "$codex_value"; then codex_folder=${codex_named%/*}; break; fi
+ done
+ if [ -z "$codex_folder" ]; then codex_only_in_app=true; fi
+ if [ -z "$codex_folder" ] && [ "${windows:-false}" = false ]; then
+  for app_program in $codex_app_programs; do
+   for app_folder in "$applications" "$home_applications"; do
+    if [ -z "$codex_folder" ] && [ -f "$app_folder/$app_program" ] && [ -x "$app_folder/$app_program" ]; then codex_folder="$app_folder/${app_program%/codex}"; fi
+   done
+  done
+ fi
+ if [ -z "$codex_folder" ]; then codex_folder=$app_codex_folder; fi
+ if [ -n "$codex_folder" ]; then PATH="$PATH:$codex_folder"; export PATH; fi
+fi
 if command -v codex >/dev/null 2>&1; then codex_present=true; fi
+# The old Codex app alone is not the ChatGPT app.
+if [ "${windows:-false}" = false ]; then
+ for app_program in $codex_app_programs; do
+  case "$app_program" in ChatGPT.app/*) ;; *) continue ;; esac
+  for app_folder in "$applications" "$home_applications"; do
+   if [ -f "$app_folder/$app_program" ] && [ -x "$app_folder/$app_program" ]; then chatgpt_app_present=true; fi
+  done
+ done
+fi
 
 old_public_timesaver() {
  # An unreadable or unfamiliar source leaves this registration alone.
@@ -1182,9 +1406,14 @@ claude_added=false
 codex_added=false
 claude_enabled=false
 codex_enabled=false
+# True once this run has put TimeSaver in Codex's plugins where none was on before.
+codex_newly_on=false
 has_public_plugin() {
  public_plugin_listed=false
- run_app "$1" plugin list --json >"$tmp/plugins-$1.json" 2>/dev/null || return 1
+ # On a PC an app's progress cannot be seen, so one that can be left out has two minutes to answer this first question.
+ if [ "$1" = codex ] && [ "${windows:-false}" = true ] && [ "${codex_can_be_left_out:-false}" = true ]; then app_watch=answer; fi
+ if ! run_app "$1" plugin list --json >"$tmp/plugins-$1.json" 2>/dev/null; then app_watch=watch; return 1; fi
+ app_watch=watch
  public_plugin_listed=true
  held "$bun" -e '
   const [app, path] = process.argv.slice(1), listing = await Bun.file(path).json();
@@ -1266,7 +1495,7 @@ remove_private_copy() {
  fi
  if [ "$codex_present" = true ]; then
   if run_app codex plugin list --json >"$tmp/legacy-codex.json" 2>/dev/null && held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.installed.some(row => row.pluginId === "timesaver@mindy-memory") ? 0 : 1);' "$tmp/legacy-codex.json"; then
-   run_app codex plugin remove timesaver@mindy-memory --json >/dev/null 2>&1 || return 1
+   if ! run_app codex plugin remove timesaver@mindy-memory --json >/dev/null 2>&1; then codex_failed; return 0; fi
   fi
   run_app codex plugin marketplace remove mindy-memory --json >/dev/null 2>&1 || :
  fi
@@ -1319,17 +1548,41 @@ if [ "$claude_present" = true ] && [ "$account_plugin" = false ]; then
  fi
  registered=true
 fi
+# A person who started setup from Claude did not ask about an app that merely has a codex inside it, so that app cannot stop
+# them (Deckard, 25 December 2026). When its part fails and TimeSaver is in Claude to finish with, codex_failed leaves the
+# app out, as if no codex had been found: nothing later here asks it or tells of it, and the next setup tries it again.
+# Every other codex, and every other person, keeps the stop.
+codex_can_be_left_out=false
+if [ "$codex_only_in_app" = true ] && [ "$registered" = true ] && started_from_claude; then codex_can_be_left_out=true; fi
+apps_repaired_before_codex=${apps_repaired:-false}
+codex_failed() {
+ if [ "$codex_can_be_left_out" = false ]; then app_failed; fi
+ # A plugin this run put there goes again. TimeSaver that was there before stays.
+ if [ "$codex_added" = true ]; then
+  if ! run_app codex plugin remove "$installed_plugin_reference" --json >/dev/null 2>&1; then :; fi
+ fi
+ # A later rollback asks this app for nothing either.
+ rm -f "$tmp/plugins-codex.json.restore"
+ codex_present=false; codex_added=false; codex_enabled=false; codex_newly_on=false
+ apps_repaired=$apps_repaired_before_codex
+ last_tool_error=
+}
 if [ "$codex_present" = true ]; then
  if ! has_public_plugin codex; then
   codex_was_off=false
   if timesaver_was_off_in codex; then codex_was_off=true; fi
-  if ! ensure_public_marketplace codex || ! run_app_in "$content_root" codex plugin add "$installed_plugin_reference" --json >/dev/null 2>&1; then app_failed; fi
-  if held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.installed.some(row => row.pluginId === "timesaver@mindy") ? 0 : 1);' "$tmp/plugins-codex.json"; then
+  if [ "$codex_can_be_left_out" = true ] && [ "$public_plugin_listed" = false ]; then codex_failed
+  elif ! ensure_public_marketplace codex; then codex_failed
+  elif ! run_app_in "$content_root" codex plugin add "$installed_plugin_reference" --json >/dev/null 2>&1; then
+   # An add that stopped part way can have left some of the plugin in an app that had none.
+   if [ "$codex_can_be_left_out" = true ] && held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(Array.isArray(value?.installed) && !value.installed.some(row => row.pluginId === "timesaver@mindy") ? 0 : 1);' "$tmp/plugins-codex.json" >/dev/null 2>&1; then codex_added=true; fi
+   codex_failed
+  elif held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.installed.some(row => row.pluginId === "timesaver@mindy") ? 0 : 1);' "$tmp/plugins-codex.json"; then
    if held "$bun" -e 'const value = await Bun.file(process.argv[1]).json(); process.exit(value.installed.some(row => row.pluginId === "timesaver@mindy" && row.enabled === false) ? 0 : 1);' "$tmp/plugins-codex.json"; then codex_enabled=true; fi
   else
    codex_added=true
   fi
-  if [ "$codex_was_off" = true ]; then apps_repaired=true; fi
+  if [ "$codex_present" = true ] && [ "$codex_was_off" = true ]; then apps_repaired=true; codex_newly_on=true; fi
  fi
  registered=true
 fi
@@ -1347,12 +1600,13 @@ run_step "$bun" "$installer" "$release" "$content_root" "$state_root" --finalize
 (trap '' HUP INT TERM; /usr/bin/env MTS_CONTENT_ROOT="$content_root" "$bun" "$content_root/timesaver-install/runtime/refresh-events-option.ts" || :) </dev/null >/dev/null 2>&1 8>&- &
 if [ "${chosen_action:-}" != update ] && [ "$repairing" = false ]; then printf '%s\n' '{"stage":"chat-keeping"}' >"$state_root/setup-progress.json"; fi
 
-if [ -f "$state_root/memory-note-warning.txt" ]; then cat "$state_root/memory-note-warning.txt"; rm -f "$state_root/memory-note-warning.txt"; fi
+if [ -f "$state_root/memory-note-warning.txt" ]; then shown_words <"$state_root/memory-note-warning.txt"; rm -f "$state_root/memory-note-warning.txt"; fi
 finished=true
 # An update ends here: the welcome and the setup messages are for a first install.
 if [ "${chosen_action:-}" = update ]; then
  printf '%s\n' "MINDy TimeSaver is now updated to version $version. Start a new session to use the new version."
- if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off"; fi
+ if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off" | shown_words; fi
+ tell_chatgpt_app_hooks
  exit 0
 fi
 if [ "$repairing" = true ]; then
@@ -1367,14 +1621,16 @@ if [ "$repairing" = true ]; then
   esac
  fi
  if [ "$apps_repaired" = true ]; then printf '%s\n' "$registration_repaired"; fi
- if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off"; fi
+ if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off" | shown_words; fi
  show_help
+ tell_chatgpt_app_hooks
  printf '\n%s\n' "$update_offer"
  exit 0
 fi
 printf '%s\n' "MINDy TimeSaver is now $(folder_place)."
 print_welcome
-printf '%s\n' "If you need help, type /mindyteam and your message."
-if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off"; fi
+tell_chatgpt_app_hooks
+printf '%s\n' "If you need help, type /mindyteam and your message." | shown_words
+if [ "${reports_kept_off:-false}" = true ]; then printf '%s\n' "$reports_still_off" | shown_words; fi
 
 if [ "$account_plugin" = false ]; then printf "MTS_HOST_UI=%s\n" "$(host_ui)"; fi

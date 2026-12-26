@@ -3,6 +3,7 @@ import { join, resolve, win32 } from "node:path";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
+import { shownCommands } from "../scripts/shown-commands";
 
 const HOME_MISSING = "Sorry, MINDy TimeSaver couldn’t find your home folder, so it stopped before it could run. Please start a new session and try again. If you see this message again, go to https://install.mindy.build/help and follow the instructions there.";
 const SETUP_MISSING = "Sorry, MINDy TimeSaver isn’t fully set up on this computer. Please type /install-mts to finish setup, then try again.";
@@ -102,7 +103,8 @@ export function resolveWindowsHome(): string | undefined {
 	} catch { return undefined; }
 }
 
-export function prepareCommandEnvironment(): string | undefined {
+// A message this launcher shows goes through shown, which gives TimeSaver's commands in the app's own form.
+export function prepareCommandEnvironment(shown: (text: string) => string = text => shownCommands(text)): string | undefined {
 	const home = process.env.HOME;
 	if (!home) {
 		process.stderr.write(HOME_MISSING + "\n");
@@ -111,7 +113,7 @@ export function prepareCommandEnvironment(): string | undefined {
 	const state = process.env.MTS_STATE_ROOT;
 	const configured = process.env.MTS_CONTENT_ROOT || (state && contentFromRecord(state, home));
 	if (!state || !configured) {
-		process.stderr.write(SETUP_MISSING + "\n");
+		process.stderr.write(shown(SETUP_MISSING) + "\n");
 		return;
 	}
 	let root: string;
@@ -122,7 +124,7 @@ export function prepareCommandEnvironment(): string | undefined {
 		if (!statSync(marker).isFile()) throw new Error();
 		accessSync(marker, constants.R_OK);
 	} catch {
-		process.stderr.write(`MTS_SAVE_REFUSED\n${UPDATE_NEEDED}\n`);
+		process.stderr.write(`MTS_SAVE_REFUSED\n${shown(UPDATE_NEEDED)}\n`);
 		return;
 	}
 
@@ -147,7 +149,9 @@ function saveCheck(root: string, args: string[]): number {
 function runMemory(args: string[]): number {
 	process.env.HOME = resolveWindowsHome() ?? "";
 	process.env.MTS_STATE_ROOT = dirname(dirname(process.execPath));
-	const root = prepareCommandEnvironment();
+	// What import-old-memory prints is kept by the program that asked for it and shown again later,
+	// perhaps in another app, so this launcher's own messages for it keep / and that program swaps them there.
+	const root = prepareCommandEnvironment(args[0] === "import-old-memory" ? text => text : undefined);
 	if (!root) return 1;
 
 	const [operation, flag] = args;
@@ -304,7 +308,7 @@ async function runHook(mode: "SessionStart" | "PreCompact"): Promise<number> {
 	if (saving.status !== 0) {
 		if (starting) {
 			const message = saving.message?.replace(/^(?:Mindy|MINDY) TimeSaver\b/, "MINDy TimeSaver");
-			process.stdout.write(`${message} Tell the person this in one line.\n`);
+			process.stdout.write(shownCommands(`${message} Tell the person this in one line.\n`));
 		}
 		return 0;
 	}

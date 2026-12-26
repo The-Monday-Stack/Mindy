@@ -4,6 +4,8 @@ description: Use /mindysave to keep the words of this chat in your MINDy TimeSav
 user-invocable: true
 ---
 
+In the ChatGPT app and Codex, TimeSaver's commands start with `$` in place of `/`. There, every TimeSaver command you show the person starts with `$`, such as `$mindyend` or `$install-mts`, including inside sentences you are told to say exactly and messages you relay. In Claude, keep `/`. A sentence that tells the person what to type in a named app keeps that app's form, such as `type /install-mts in Claude`.
+
 Use commas, colons or full stops in every reply to the person. Never use an em dash, including in lists and save confirmations.
 
 # Save a chat
@@ -100,13 +102,35 @@ Before reading any transcript or preparing a chat copy, run:
 
 If a command returns `MTS_SAVE_REFUSED` because saving is off, say exactly: `Sorry, I couldn’t save this chat because MINDy TimeSaver is switched off. Please type /timesaver-on to switch it on, then type /mindysave again.` If it refuses because the saving setting is unreadable, say exactly: `Sorry, MINDy TimeSaver couldn’t read your saving setting, so this attempt didn’t save anything. Please type /timesaver-on to reset the setting, then try saving again.` For any other refusal, relay its following message word for word. Hide the marker and stop. Never give a success confirmation for a refusal or a failed command.
 
+Only in the ChatGPT app and Codex: if this check fails without printing a TimeSaver message, for example with `Module not found` or `operation not permitted`, the app may be keeping TimeSaver out of its folders. Ask once to run the same check with `sandbox_permissions: "require_escalated"` and this reason: `Save this chat to your MINDy TimeSaver saves folder on this computer.` Ask each time the person starts this command, even if the app refused earlier in this chat. Then go by the app's own answer, never by a guess about it:
+
+- The check runs: follow its result as above. Ask the same way for a later command of this save only when it needs that access and the app has not already given it.
+- The answer says both `you cannot ask for escalated permissions` and `request_permissions: false`: follow **When the app refuses without asking** below.
+- The answer says `rejected by user`: the person declined. Use the declined permission words below and stop.
+- Any other answer, including `you cannot ask for escalated permissions` without `request_permissions: false`: it remains a failure.
+
+### When the app refuses without asking
+
+Only in the ChatGPT app and Codex, and only when the app answers a request for access, made for the first check or for write access before the save, in one of these two ways:
+
+- It answers a request for escalated permissions with both `you cannot ask for escalated permissions` and `request_permissions: false`.
+- The `request_permissions` tool grants nothing, and the app's latest permission instructions for this chat list `request_permissions` among the approval categories it automatically rejects instead of prompting the user.
+
+In both, the app refused by itself and nobody was asked, so this is neither a declined permission nor a failed save. Say exactly the following and stop. Do not try again, follow the failure step or give a success confirmation.
+
+Sorry, I couldn't save this chat. The app blocked TimeSaver from your saves folder in this chat without asking you, so nothing has been saved. The chat itself is still right here in the app. For your next chat, look at the top left of the app: if it says ChatGPT, click it and choose Codex, then click New chat. TimeSaver should be able to save a chat started there.
+
+Codex in a terminal has no such menu, so never say this there. There it remains a failure.
+
+### Save both copies
+
 Choose a descriptive lowercase slug and locate this conversation's transcript by the current app session id. Never choose the newest transcript or another session's transcript. The save command finds this chat's own record by that id: in Claude Code by `CLAUDE_CODE_SESSION_ID`, and in the ChatGPT app and Codex by `CODEX_THREAD_ID`. Use the command without `--transcript` first. For an explicit export, supply its absolute path with `--transcript` as below.
 
 Check the raw and denoised destination paths before invoking the writer. If either already exists, choose the next unused numbered slug for both copies so existing saves are preserved.
 
 The save command reads Claude Code's transcript and Codex's own record as they are, and leaves the app's own text out of the tidy copy itself. Only if it cannot find this chat in the ChatGPT app or Codex, prepare its input: JSONL with `message.role` set to `user` or `assistant` and `message.content` holding the original text or content blocks. Find the file whose session metadata matches `CODEX_THREAD_ID`, and use a deterministic script to copy its `response_item` message text into that input shape, preserving message order and exact text. Keep function calls and results as `tool_use` and `tool_result` blocks in the raw input. Prepare this converted input only in the app's temporary folder after the saving check passes. Do not reconstruct a transcript from remembered messages. If the current transcript cannot be identified or converted without losing words, say exactly: `I couldn't find a complete copy of this chat to save, so I haven't saved anything. The chat itself is still right here.` and stop.
 
-Before writing in a restricted local session, obtain write access to the person's recorded saves folder and `<home>/.timesaver`, following mindyend's own-storage permission route. Apply that access to temporary input preparation too when required. Use this permission reason exactly: `Save this chat to your MINDy TimeSaver saves folder on this computer.` A declined permission stops without a failure report or a success confirmation. Say exactly: `No problem, nothing has been saved, and the chat itself is still right here. Whenever you'd like to save it word for word, simply type /mindysave again and allow it when asked.` Then stop.
+Before writing in a restricted local session, obtain write access to the person's recorded saves folder and `<home>/.timesaver`, following mindyend's own-storage permission route. Apply that access to temporary input preparation too when required. Use this permission reason exactly: `Save this chat to your MINDy TimeSaver saves folder on this computer.` If the app refuses in either of the two ways listed under **When the app refuses without asking** above, follow that section. An answer that says `you cannot ask for escalated permissions` without `request_permissions: false` is a failure, not a declined permission. A declined permission stops without a failure report or a success confirmation. Say exactly: `No problem, nothing has been saved, and the chat itself is still right here. Whenever you'd like to save it word for word, simply type /mindysave again and allow it when asked.` Then stop.
 
 ```sh
 "${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" timesaver-install/runtime/memory.ts save-chat --slug "<slug>" --transcript "<transcript-file>" --mode both

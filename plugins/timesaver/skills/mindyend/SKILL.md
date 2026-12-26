@@ -5,6 +5,8 @@ user-invocable: true
 version: 1.5.0
 ---
 
+In the ChatGPT app and Codex, TimeSaver's commands start with `$` in place of `/`. There, every TimeSaver command you show the person starts with `$`, such as `$mindyend` or `$install-mts`, including inside sentences you are told to say exactly and messages you relay. In Claude, keep `/`. A sentence that tells the person what to type in a named app keeps that app's form, such as `type /install-mts in Claude`.
+
 <!-- windows-powershell:start -->
 ### PowerShell on Windows (Windows PowerShell or pwsh)
 
@@ -157,19 +159,39 @@ Before reading back through the conversation, answering capture questions or pre
 
 An off setting is an expected refusal, so the command normalizes only its status 2 to success while retaining the refusal marker. Every other failure remains a failure. If this refuses, relay its message and stop without reading or writing session content. The off message tells the person to type `/timesaver-on` then `/mindyend` in either app. A session that ran while saving was off can be saved after switching it on.
 
+Only in the ChatGPT app and Codex: if this check fails without printing a TimeSaver message, for example with `Module not found` or `operation not permitted`, the app may be keeping TimeSaver out of its folders. Ask once to run the same check with `sandbox_permissions: "require_escalated"` and this reason: `Save this session to your MINDy TimeSaver saves folder on this computer.` Ask each time the person starts this command, even if the app refused earlier in this chat. Then go by the app's own answer, never by a guess about it:
+
+- The check runs: follow its result as above. Ask the same way for a later command of this save only when it needs that access and the app has not already given it.
+- The answer says both `you cannot ask for escalated permissions` and `request_permissions: false`: follow **When the app refuses without asking** below.
+- The answer says `rejected by user`: the person declined. Use the declined permission words under **Save in one command** and stop.
+- Any other answer, including `you cannot ask for escalated permissions` without `request_permissions: false`: it remains a failure.
+
 Once the check allows saving, use the current conversation context to prepare entries. Do not read session files. The writer checks the current setting again before reading standard input and keeps that check and the write under the same lock. A refusal is the status line `MTS_SAVE_REFUSED`, whether the exit status is zero or nonzero. Read status lines only above the saved text section, if present. Relay the refusal message after that marker word for word and stop. Do not show the marker, take the failure path, run `save-failure` or `codex-current-save`, or give a success confirmation. Only a real write failure takes the failure path.
 
 If the writer exits with an error and prints a line beginning `MINDy TimeSaver file lock is busy after ` (with or without the `MTSFileLockBusyError:` prefix), this attempt wrote nothing and will not retry. Say exactly the following and stop. Keep the writer's line internal. Do not take the failure path, run `save-failure` or `codex-current-save`, or give a success confirmation.
 
 Sorry, I couldn’t save this session to TimeSaver because another chat was saving at the same time. Your conversation is still in this chat. Please type /mindyend again in a minute.
 
-In Codex Version 1, use the same mindyend skill rhythm. The person starts it with `/mindyend`.
+In Codex Version 1, use the same mindyend skill rhythm. The person starts it with `$mindyend`.
 
 In Codex, use the MINDy TimeSaver save command below to capture the session. A Codex installation without Claude uses Codex for background compression. If neither refusal rule above applies and a real write failure leaves the MINDy TimeSaver write unconfirmed, save the transcript with `codex-current-save`, then follow the failure path below and stop.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/bun-runtime.sh" MY-MIND/MY-SYSTEM/utilities/transcript.ts codex-current-save --slug <slug>
 ```
+
+### When the app refuses without asking
+
+Only in the ChatGPT app and Codex, and only when the app answers a request for access, made for the first check or for write access before the save, in one of these two ways:
+
+- It answers a request for escalated permissions with both `you cannot ask for escalated permissions` and `request_permissions: false`.
+- The `request_permissions` tool grants nothing, and the app's latest permission instructions for this chat list `request_permissions` among the approval categories it automatically rejects instead of prompting the user.
+
+In both, the app refused by itself and nobody was asked, so this is neither a declined permission nor a write failure. Say exactly the following and stop. Do not try again, take the failure path, run `save-failure` or `codex-current-save`, or give a success confirmation.
+
+Sorry, I couldn't save this session to TimeSaver. The app blocked TimeSaver from your saves folder in this chat without asking you, so I can't save this chat. Your conversation is still here in the app. For your next chat, look at the top left of the app: if it says ChatGPT, click it and choose Codex, then click New chat. TimeSaver should be able to save a chat started there.
+
+Codex in a terminal has no such menu, so never say this there. There it remains a failure.
 
 ### Failure path
 
@@ -237,7 +259,7 @@ Write the AI's own entry text without em dashes. A person's exact quoted words s
 
 ### Save in one command
 
-In the ChatGPT app and Codex with workspace file restrictions, read the full home path with `printf '%s\n' "$HOME"` and the current saves path with `(cd "$HOME/.timesaver" && "$HOME/.timesaver/bin/bun" -e 'process.stdout.write((await Bun.file(process.argv[1]).json()).contentRoot)' "$HOME/.timesaver/install-state.json")`. If both TimeSaver folders are already within writable locations in the active sandbox, run the writer normally with the sandbox still on. When they need write permission, request it before the first writer invocation, never after a blocked attempt. If `request_permissions` is available, request only `{"file_system":{"write":["<saves-folder>","<home>/.timesaver"]}}` with this reason: `Save this session to your MINDy TimeSaver saves folder on this computer.` These are the person's TimeSaver memory, lock and runtime folders, not the open project's files. After approval, run the writer normally in the same turn. If the tool is unavailable and write permission is needed, run the first writer command with `sandbox_permissions: "require_escalated"` and that same justification. When file access is already unrestricted, run normally without another request. Apply the same permission to any fallback transcript-save command. Never request network access for saving. A permission declined before the first writer command is not a writer failure: do not report a bug, take the failure path or claim success. Say exactly: `Sorry, this session wasn’t saved to TimeSaver. Your conversation is still in this chat. To save it when you’re ready, please type /mindyend again and allow the save when asked.` Then stop. If the person declines the fallback transcript-save permission after a real write failure, skip that save and follow the failure path.
+In the ChatGPT app and Codex with workspace file restrictions, read the full home path with `printf '%s\n' "$HOME"` and the current saves path with `(cd "$HOME/.timesaver" && "$HOME/.timesaver/bin/bun" -e 'process.stdout.write((await Bun.file(process.argv[1]).json()).contentRoot)' "$HOME/.timesaver/install-state.json")`. If both TimeSaver folders are already within writable locations in the active sandbox, run the writer normally with the sandbox still on. When they need write permission, request it before the first writer invocation, never after a blocked attempt. If `request_permissions` is available, request only `{"file_system":{"write":["<saves-folder>","<home>/.timesaver"]}}` with this reason: `Save this session to your MINDy TimeSaver saves folder on this computer.` These are the person's TimeSaver memory, lock and runtime folders, not the open project's files. After approval, run the writer normally in the same turn. If the tool is unavailable and write permission is needed, run the first writer command with `sandbox_permissions: "require_escalated"` and that same justification. When file access is already unrestricted, run normally without another request. Apply the same permission to any fallback transcript-save command. Never request network access for saving. If the app refuses in either of the two ways listed under **When the app refuses without asking** above, follow that section. An answer that says `you cannot ask for escalated permissions` without `request_permissions: false` is a failure, not a declined permission. A permission declined before the first writer command is not a writer failure: do not report a bug, take the failure path or claim success. Say exactly: `Sorry, this session wasn’t saved to TimeSaver. Your conversation is still in this chat. To save it when you’re ready, please type $mindyend again and allow the save when asked.` Then stop. If the person declines the fallback transcript-save permission after a real write failure, skip that save and follow the failure path.
 
 Pass the supported entries as plain text on standard input. Start each entry with a header consisting of the entry marker, one space and the entry type. Write the content on the lines under its header. Use ordinary double quotes, actual line breaks and only backslashes the text already contains. The writer handles JSON encoding. If any content contains a line starting with the marker followed by a space, or text shaped like a reference using that marker, choose another marker using only uppercase letters, digits and underscores, starting with a letter. Use the same marker in the command, headers and references.
 
@@ -285,7 +307,7 @@ If a check prints a sentence, say that sentence exactly, on its own after the co
 
 ### Confirm to the person
 
-Only when confirming a saved session, place `![MINDy](<${CLAUDE_PLUGIN_ROOT}/assets/mindy-message-icon.png>)` beside the `SESSION SAVED` header below. Resolve `${CLAUDE_PLUGIN_ROOT}` to this plugin's absolute folder supplied by the host, or move up two directories from the folder containing this skill file. Use the host's image-viewing tool to display those image bytes inline at this moment. In a connected-folder chat, use its image tool, never a cloud shell file path. Do not print that local Markdown image expression, a text link, the word MINDy as a substitute, or the file path. If the host cannot display image bytes, continue without a picture. A text-only Terminal cannot display this PNG as an inline image; never print its path.
+Only when confirming a saved session, place `![MINDy](<${CLAUDE_PLUGIN_ROOT}/assets/mindy-message-icon.png>)` beside the `SESSION SAVED` header below. Resolve `${CLAUDE_PLUGIN_ROOT}` to this plugin's absolute folder supplied by the host, or move up two directories from the folder containing this skill file. Use the host's image-viewing tool to display those image bytes inline, as the last thing you run before the confirmation. Then give the whole confirmation as one last message and run nothing after it, because the app can fold away or shorten what you said before your last command. In a connected-folder chat, use its image tool, never a cloud shell file path. Do not print that local Markdown image expression, a text link, the word MINDy as a substitute, or the file path. If the host cannot display image bytes, continue without a picture. A text-only Terminal cannot display this PNG as an inline image; never print its path.
 
 Use the writer's `MINDy TimeSaver wrote K entries` count for <N>, never K plus the already stored count M. On a partial retry with K newly written and M already stored, confirm K entries saved and list only entries newly written in this invocation, excluding the M already stored. If the conversation does not identify which entries are new, omit the type lists instead of guessing. On an identical retry with K = 0, say the entries were already saved, using M. Never use an em dash in this confirmation. Keep paths, filenames and technical writer output only for your own checks; never show them to the person. Show the exact saved `summary` content under **Session summary:**, before the five type lists. Do not compose a new recap from the last few messages. List only what was written under each of the five types, in the order below. Leave out a heading and its list when nothing was written under that type.
 

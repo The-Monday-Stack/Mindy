@@ -1,0 +1,3 @@
+interface:
+  display_name: "timesaver-reports-off"
+  short_description: "Stop sending MINDy TimeSaver bug reports."
