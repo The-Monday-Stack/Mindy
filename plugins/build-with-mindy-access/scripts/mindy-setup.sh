@@ -1,23 +1,34 @@
 #!/bin/sh
 set -eu
 
-# How a member starts MINDY, in every message below that says so: /install-bwm in Claude Code, and /install-bwm in
-# the ChatGPT app, where MINDY members use Codex. Both forms are written here and nowhere else in this
+# How a member starts MINDY, in every message below that says so: /install-bwm in Claude Code, and $install-bwm in
+# the ChatGPT app, where MINDY members use Codex and $ lists the skills. Both forms are written here and nowhere else in this
 # script, so a different form is one edit. The /install-bwm skill repeats the no-code message in both forms,
 # and a test holds them the same.
 #
-# Claude Code marks the commands it runs with CLAUDECODE. The ChatGPT app starts Codex with
+# Claude Code marks the commands it runs with CLAUDECODE, CLAUDE_CODE_SESSION_ID or CLAUDE_SESSION_ID. The ChatGPT app starts Codex with
 # CODEX_INTERNAL_ORIGINATOR_OVERRIDE (the app's name for itself) and CODEX_CLI_PATH (its own copy of
 # codex), and Codex marks the commands it runs with CODEX_THREAD_ID, or CODEX_SANDBOX and
 # CODEX_SANDBOX_NETWORK_DISABLED when it runs them in its sandbox. Members use Codex only in the
 # ChatGPT app, so any of the Codex marks means the app.
 start_mindy_in_claude_code='type /install-bwm'
-start_mindy_in_the_chatgpt_app='type /install-bwm'
+start_mindy_in_the_chatgpt_app='type $install-bwm'
 start_mindy=$start_mindy_in_claude_code
-if [ -z "${CLAUDECODE:-}" ] && [ -n "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}${CODEX_CLI_PATH:-}${CODEX_THREAD_ID:-}${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
-	start_mindy=$start_mindy_in_the_chatgpt_app
+shows_dollar=false
+if [ -z "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${CLAUDE_SESSION_ID:-}" ] && [ -n "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}${CODEX_CLI_PATH:-}${CODEX_THREAD_ID:-}${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
+	shows_dollar=true
 fi
+# The app setup was started for is surer than the marks, as in mindy-setup-windows.ps1.
+case " $* " in *' --app codex '*) shows_dollar=true ;; *' --app claude-code '*) shows_dollar=false ;; esac
+if [ "$shows_dollar" = true ]; then start_mindy=$start_mindy_in_the_chatgpt_app; fi
 start_mindy_capital="$(printf '%s' "$start_mindy" | cut -c 1 | tr '[:lower:]' '[:upper:]')$(printf '%s' "$start_mindy" | cut -c 2-)"
+# Every other MINDy command a message names reaches the person as their app starts it, as commandsForTheApp
+# does in MY-MIND/MY-SYSTEM/utilities/commands-for-the-app.ts: $ in the ChatGPT app, and as written in
+# Claude Code or when the app is not known. It reads what is said on its input. The stop notes and what
+# goes to Team MINDy keep the words as written. commands-for-the-app.test.ts holds this filter to that file.
+for_the_app() {
+	if [ "$shows_dollar" = true ]; then LC_ALL=C /usr/bin/sed -E -e ':a' -e 's#(^|[^A-Za-z0-9_.~/\:=$-])/(mybackupmap|install-bwm|install-mts|mydiagnose|mylandmark|mindysetup|mybotport|myexplain|myoptions|mysquashy|mindyteam|mybackup|mysearch|chatpath|myjoe90|myskill|bwmteam|myarea|mykeys|myload|mymind|mynext|mysave|my101|myaim|myarc|myend|mymap|my)([^A-Za-z0-9_/\.-]|\.[^A-Za-z0-9_]|\.$|$)#\1$\2\3#' -e 'ta'; else cat; fi
+}
 
 # A stop message confirms receipt only when the server says it received the report (decision 4838892).
 details_received="We've been sent the details."
@@ -64,7 +75,7 @@ chosen_not_a_code_message="Sorry, setup couldn’t use that code. Please copy th
 case "$(uname -s)" in
  MINGW*|MSYS*|CYGWIN*)
   windows_tools_missing() {
-   printf '%s\n' "Sorry, setup couldn't start the Windows tools it needs. Reopen your app and try /install-bwm again. If setup still stops, ask in the BWM group."
+   printf '%s\n' "Sorry, setup couldn't start the Windows tools it needs. Reopen your app and try /install-bwm again. If setup still stops, ask in the BWM group." | for_the_app
    exit 1
   }
   win_system=$(/usr/bin/cygpath -u "${SYSTEMROOT:-C:\Windows}" 2>/dev/null) || windows_tools_missing
@@ -102,7 +113,7 @@ if [ -n "${HOME:-}" ]; then
  for registration in "$HOME/Library/Application Support/MINDY/memories/"*.json; do
   if [ -f "$registration" ] && [ ! -L "$registration" ] && [ "$(/usr/bin/plutil -extract role raw -o - "$registration" 2>/dev/null)" = capture ]; then capture_registered=true; break; fi
  done
- [ "$capture_registered" = true ] || { printf '%s\n' "$memory_first_message"; exit 0; }
+ [ "$capture_registered" = true ] || { printf '%s\n' "$memory_first_message" | for_the_app; exit 0; }
  if [ "${1:-}" = --code-from-chat ] || [ "$#" -eq 0 ]; then
   if [ -f "$active" ] && [ ! -L "$active" ]; then
    installed_version=$(/usr/bin/plutil -extract version raw -o - "$active" 2>/dev/null) || installed_version=
@@ -238,18 +249,26 @@ try {
  // One rule, with no guessing. Any message from the person that holds anything shaped like a code,
  // wherever it sits in the message, is a code attempt, and the newest attempt decides. If it holds
  // exactly one valid code and nothing else shaped like a code, that code is used; otherwise setup stops
- // and asks for the code on its own, and never uses an earlier code. An /install-bwm request with
- // nothing shaped like a code is a fresh request, so setup asks for the code rather than reuse one.
+ // and asks for the code on its own, and never uses an earlier code. An /install-bwm request, or a typed
+ // $install-bwm, with nothing shaped like a code is a fresh request, so setup asks for the code anew.
+ // A skill picked from the $ list is kept as a link the app wrote, [$name](path to the skill's SKILL.md,
+ // with / or \), and the app may add the skill's own text as a message of its own: <skill>, its <name>
+ // and <path>, its text, then </skill>. Neither is the person's words, so no code is looked for inside
+ // the link or in that message, though the person's words around the link still count. A message that
+ // starts with the link the app wrote for install-bwm is the same fresh request as /install-bwm.
  // Shaped like a code: up to 64 letters, digits, underscores or hyphens, a dot, and 16 or more more,
  // not joined to letters, digits or dots before it. A code is 3 to 32 letters, digits or hyphens, a
  // dot, and exactly 86 letters, digits, underscores or hyphens.
  const shaped = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{16,})/g;
  const valid = /^[A-Za-z0-9-]{3,32}\.[A-Za-z0-9_-]{86}$/;
- const invocation = /(?:^\/(?:[A-Za-z0-9_-]+:)?install-bwm(?:\s|$)|^\[\$?(?:[A-Za-z0-9_-]+:)?install-bwm\]\([^\n]*\/install-bwm\/SKILL\.md\)(?:\s|$)|<command-name>\/(?:[A-Za-z0-9_-]+:)?install-bwm<\/command-name>)/;
+ const invocation = /(?:^[\/$](?:[A-Za-z0-9_-]+:)?install-bwm(?:\s|$)|^\[\$?(?:[A-Za-z0-9_-]+:)?install-bwm\]\([^\n]*[\\\/]install-bwm[\\\/]SKILL\.md\)(?:\s|$)|<command-name>\/(?:[A-Za-z0-9_-]+:)?install-bwm<\/command-name>)/;
+ const picked = /\[\$[^\[\]\n]+\]\([^\n]*?[\\\/]SKILL\.md\)/g;
+ const skillNote = /^<skill>\s*<name>[^\n]*<\/name>\s*<path>[^\n]*<\/path>[\s\S]*<\/skill>$/;
  let attempt = null;
  for (const message of messages) {
   const text = contentText(message.content).trim();
-  const tries = [...text.matchAll(shaped)].map(m => m[2]);
+  if (skillNote.test(text)) continue;
+  const tries = [...text.replace(picked, ' ').matchAll(shaped)].map(m => m[2]);
   if (tries.length) attempt = tries;
   else if (invocation.test(text)) attempt = null;
  }
@@ -347,10 +366,10 @@ read_setup_code() {
        if [ -n "$code" ]; then saved_code_used=true
        else printf '%s\n' "$chosen_no_code_message"; exit 0; fi
       else printf '%s\n' "$no_code_message"; exit 0; fi ;;
-   3) printf '%s\n' "$chat_reader_missing_message"; exit 0 ;;
+   3) printf '%s\n' "$chat_reader_missing_message" | for_the_app; exit 0 ;;
    # The newest code given is not a code: nothing is sent, and no earlier code is used in its place.
    4) if [ -n "$chosen_action" ]; then printf '%s\n' "$chosen_not_a_code_message"; else printf '%s\n' "Sorry, setup couldn’t use that code. Please copy the full MINDy access code from the message it came in, then $start_mindy with it."; fi; exit 0 ;;
-   *) printf '%s\n' "$chat_unreadable_message"; exit 0 ;;
+   *) printf '%s\n' "$chat_unreadable_message" | for_the_app; exit 0 ;;
   esac
  elif [ "${1:-}" = --code-on-stdin ]; then
   # Internal callers and offline installer rehearsals only. The skill never sends a code this way.
@@ -446,7 +465,7 @@ redact() {
 		{ text = (held ? text "\n" : "") $0; held++; if (++fresh >= 100) flush(0) }
 		END { if (active && held) flush(1) }'
 }
-say() { printf '%s\n' "$1" | redact; }
+say() { printf '%s\n' "$1" | redact | for_the_app; }
 # curl to MINDY's download server, with the code's Authorization header read from a here-document on
 # descriptor 3 rather than given as an argument, so the process list never shows the code. It is the
 # system's own /usr/bin/curl, by its full path, never a curl found on PATH, and nothing can name
@@ -535,8 +554,11 @@ claude_probes='not looked up yet'
 codex_probes='not looked up yet'
 cmux_presence=absent
 [ "${CMUX_SURFACE_ID+x}" != x ] || cmux_presence=present
+# These two send the person to an app by name, so each command in them is written as that app starts it,
+# and they are said without the swap for the app the person is in now.
 app_stop_message=
 app_stop_next=
+app_stop_said=false
 probe_pid=
 watchdog_pid=
 # The gate's own sentences (build-machine-stack src/mindy-gate-rules.js), matched exactly and never
@@ -1055,7 +1077,8 @@ tell() {
 		if [ "$filesystem_stop" = true ] && [ "$sent" != 3 ]; then said_line=$(disk_stop_line "$sent"); fi
 		if [ -n "$app_stop_next" ]; then
 			said_line="$app_stop_message${receipt_line:+ $receipt_line} $app_stop_next${help_line:+ $help_line}"
-		elif [ -n "$app_stop_message" ]; then said_line=$app_stop_message; fi
+			app_stop_said=true
+		elif [ -n "$app_stop_message" ]; then said_line=$app_stop_message; app_stop_said=true; fi
 		case "$stop_message" in
 			"$memory_first_message")
 				said_line="Sorry, setup stopped because it couldn’t find MINDy TimeSaver on this Mac.${receipt_line:+ $receipt_line} $memory_first_message${help_line:+ $help_line}" ;;
@@ -1066,7 +1089,8 @@ tell() {
 				if [ "$sent" != 3 ]; then said_line="$said_line${help_line:+ $help_line}"; fi ;;
 		esac
 	fi
-	say "$said_line" || :
+	if [ "$app_stop_said" = true ]; then printf '%s\n' "$said_line" | redact || :
+	else say "$said_line" || :; fi
 	told=true
 	if [ "$note_kept" = true ]; then
 		{
@@ -1341,6 +1365,16 @@ say_quit_claude_fully() {
   "In Terminal, type /exit in every Claude Code session that was open before this $1." \
   'Then open Claude again in your MINDy folder and start a new chat.'
 }
+# The last lines of every finished step in the ChatGPT app and Codex. The person must read them, so setup prints them
+# itself. The /install-bwm skill has the same lines for a Codex-marked host, and a test holds them the same.
+say_codex_next_lines() {
+ if [ "$setup_app" = codex ]; then
+  printf '%s\n' 'If you are in the ChatGPT app:' \
+   "MINDy's safety check works in the ChatGPT app only after you switch it on, and each update switches it off again. To switch it on, click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If Build With MINDy says \"need review\", click it, then Trust all. The app warns that hooks may be unsafe. The ones listed there are MINDy's own." \
+   'Click Plugins in the sidebar, then click the round-arrows button beside Search plugins. Next, look at the top left of the app: if it says ChatGPT, click it and choose Codex. Then click New chat and type $mindysetup' \
+   'In other apps, start a new chat and type $mindysetup'
+ fi
+}
 
 # Enrol only the apps whose command is on this Mac: the install runs `claude --version` or
 # `codex --version` for each one it registers. Setup checks both app commands before selecting them.
@@ -1435,15 +1469,22 @@ find_app_command() {
 $home/.local/bin/claude
 $home/.claude/local/claude"
  else
-  codex_hint=${CODEX_CLI_PATH:-}
-  case "$codex_hint" in *:*|*'
+  # The program the app names in CODEX_CLI_PATH or, as today's ChatGPT app does, in CODEX_APP_RUNTIME_CLI_PATH.
+  for codex_hint in "${CODEX_CLI_PATH:-}" "${CODEX_APP_RUNTIME_CLI_PATH:-}"; do
+   case "$codex_hint" in *:*|*'
 '*) codex_hint= ;; /*/codex) ;; *) codex_hint= ;; esac
-  app_candidates="$app_candidates
-$codex_hint"
-  for app_folder in /Applications "$home/Applications"; do
    app_candidates="$app_candidates
-$app_folder/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex
-$app_folder/Codex.app/Contents/Resources/codex"
+$codex_hint"
+  done
+  # Then the one inside each app, in /Applications and then in ~/Applications before the next: the ChatGPT
+  # app's two before the old Codex app's. The same places, in the same order, as the other product's own
+  # lookup and its setup: a test holds the three together.
+  codex_app_programs='ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex ChatGPT.app/Contents/Resources/codex-cli/bin/codex Codex.app/Contents/Resources/codex'
+  for app_program in $codex_app_programs; do
+   for app_folder in /Applications "$home/Applications"; do
+    app_candidates="$app_candidates
+$app_folder/$app_program"
+   done
   done
  fi
  app_command=; app_chosen='none answered'; app_resolved='none answered'; app_probes=; app_seen=
@@ -1544,9 +1585,10 @@ if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
   if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair
   else printf '%s\n' 'Start a new session in the app you set up.'; fi
  else
-  printf '%s\n' "The latest version of MINDy is installed."
+  printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
   if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair; fi
  fi
+ say_codex_next_lines
  exit 0
 fi
 
@@ -1624,6 +1666,7 @@ if [ "$active_version" = "$version" ]; then
 		if [ "$claude_update" = true ]; then printf '%s\n' 'MINDy is already up to date.'
 		else printf '%s\n' "The latest version of MINDy is installed."; fi
 		if [ "$claude_copy" = replaced ]; then say_quit_claude_fully update; fi
+		say_codex_next_lines
 		exit 0
 	fi
 fi
@@ -1634,12 +1677,13 @@ if [ "$action" = update ]; then
  for app in claude-code codex; do
   case "$recorded_apps" in *\"$app\"*) ;; *) continue ;; esac
   ready=$claude_ready; member_app='Claude Code'
-  if [ "$app" = codex ]; then ready=$codex_ready; member_app=ChatGPT; fi
+  start_that_app=$start_mindy_in_claude_code
+  if [ "$app" = codex ]; then ready=$codex_ready; member_app=ChatGPT; start_that_app=$start_mindy_in_the_chatgpt_app; fi
   if [ "$ready" = false ]; then
    if [ "$cmux_presence" = present ]; then
-    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Open Claude Code or ChatGPT outside cmux, for example by starting Claude Code from Apple's Terminal app. Then $start_mindy with your access code and choose the same step again."
+    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Open Claude Code or ChatGPT outside cmux, for example by starting Claude Code from Apple's Terminal app. Then $start_mindy_in_claude_code in Claude Code or \$install-bwm in ChatGPT, with your access code, and choose the same step again."
    else
-    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Install or update $member_app, open it again, then $start_mindy with your access code and choose the same step again. If it still stops, open your MINDy folder and type /bwmteam for help."
+    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Install or update $member_app, open it again, then $start_that_app with your access code and choose the same step again. $(printf '%s\n' 'If it still stops, open your MINDy folder and type /bwmteam for help.' | for_the_app)"
    fi
    stop "recorded app $app has no candidate answering version and marketplace-list checks"
   fi
@@ -1664,7 +1708,7 @@ fi
 harnesses_checked=true
 if [ -z "$harness_list" ]; then
  app_stop_message="Sorry, setup stopped because neither Claude Code nor ChatGPT is answering as needed."
- app_stop_next="Update the app you want to use, then $start_mindy with your access code there."
+ app_stop_next="Update the app you want to use, then $start_mindy_in_claude_code in Claude or \$install-bwm in the ChatGPT app, with your access code."
  stop 'neither claude nor codex has a candidate answering version and marketplace-list checks'
 fi
 set --
@@ -1822,6 +1866,7 @@ if [ "$setup_app" = claude-code ] && [ "$chosen_action" = repair ] && [ "$action
 elif [ "$claude_update" = true ] && [ "$action" = update ]; then
  if [ "$active_version" = "$version" ]; then
   printf '%s\n' 'MINDy is already up to date. I refreshed how MINDy is set up in your apps. Start a new session to use it.'
+  say_close_chatgpt_chats
  else
   printf '%s\n' 'I updated MINDy.'
   say_quit_claude_fully update
@@ -1852,7 +1897,8 @@ if [ "$action" = install ]; then
 fi
 # The lay's sentences about a member's own skill that won't start as a command (home-runtime-lay.ts, an
 # engine from before them prints none). Each is a member line, relayed with the others.
-sed -n 's/^MINDY_MEMBER_SKILL_NOTE //p' "$lay" 2>/dev/null || true
+sed -n 's/^MINDY_MEMBER_SKILL_NOTE //p' "$lay" 2>/dev/null | for_the_app || true
 # The engine's receipt says "codexPet":"placed" when MINDY's Codex pet is in the member's pets (an engine
 # from before the pet says nothing). The /install-bwm skill tells the member only when this line is printed.
 if grep -q '"codexPet":"placed"' "$install" 2>/dev/null; then printf '%s\n' "MINDy's Codex pet is in place."; fi
+say_codex_next_lines

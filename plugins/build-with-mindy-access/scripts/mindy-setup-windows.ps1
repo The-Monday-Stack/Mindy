@@ -1,8 +1,22 @@
-# Entry from the public plugin under Git Bash. Keep secrets in this process or a private pipe.
+# Entry from the public plugin under Git Bash, or for Codex's preflight on Windows, Windows PowerShell itself. Keep secrets in this process or a private pipe.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Only Windows PowerShell's own modules, whatever started it: through Git Bash, the ChatGPT app's PowerShell 7 passes on
+# its own module folders, and Windows PowerShell cannot load PowerShell 7's security module (Get-Acl).
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 $gate = 'https://gate.mindy.build/mindy'
 $codePattern = '[A-Za-z0-9-]{3,32}\.[A-Za-z0-9_-]{86}'
+# A stop names MINDy's commands as the person's app starts them, as commandsForTheApp does in
+# MY-MIND/MY-SYSTEM/utilities/commands-for-the-app.ts: $ in the ChatGPT app (--app codex), and as written in
+# Claude Code or when no app was named. A sentence that names Claude keeps its /, as it does there: SavedCode
+# sends the person to Claude Code, and Apps gives both apps' commands.
+function ConvertTo-MindyAppWords([string]$Words) {
+    if ($app -ne 'codex') { return $Words }
+    return -join ([regex]::Split($Words, '(?<=[.!?][ \t]+)(?![ \t])') | ForEach-Object {
+        if ($_.Contains('Claude')) { $_ }
+        else { [regex]::Replace($_, '(?<![\w.~/\\:=$-])/(mybackupmap|install-bwm|install-mts|mydiagnose|mylandmark|mindysetup|mybotport|myexplain|myoptions|mysquashy|mindyteam|mybackup|mysearch|chatpath|myjoe90|myskill|bwmteam|myarea|mykeys|myload|mymind|mynext|mysave|my101|myaim|myarc|myend|mymap|my)(?![\w/\\-]|\.\w)', '$$$1') }
+    })
+}
 $messages = @{
     Home = "Sorry, setup couldn't find your home folder. Tell the BWM group what happened."
     Capture = "Sorry, setup couldn't find MINDy TimeSaver on this computer. If you've already installed it, ask the BWM group for help. Otherwise, add MINDy TimeSaver where you add plugins and type /install-mts."
@@ -16,7 +30,7 @@ $messages = @{
     DifferentCode = "Sorry, a different MINDy access code is already saved for you on this PC. {0} Type /install-bwm with that earlier code, please. If you can't find it, {1}"
     ChosenCode = 'This needs your MINDy access code, which came in the message with your install steps. Type your code on its own and send it.'
     Scratch = "Sorry, setup stopped before installing Build With MINDy because it couldn't make a temporary file on this computer. {0} Start a new chat and type /install-bwm with your Build With MINDy access code. If setup still stops, {1}"
-    Apps = "Sorry, MINDy couldn't find an app it can set up on this PC. {0} Open an app that supports Build With MINDy and type /install-bwm with your access code. If you can't get to that command, {1}"
+    Apps = "Sorry, MINDy couldn't find an app it can set up on this PC. {0} Open Claude and type /install-bwm, or open the ChatGPT app and type `$install-bwm, with your access code. If you can't get to that command, {1}"
     Trust = "Sorry, setup couldn't verify the Build With MINDy download. {0} Try /install-bwm again with your access code. If it stops again, {1}"
     Setup = 'Sorry, setup stopped while installing MINDy on this computer. Tell the BWM group which step stopped and what you saw.'
     PrivateFolders = 'Sorry, setup stopped while checking the private folders it needs on this PC. {0}'
@@ -41,7 +55,16 @@ function Get-SetupProfile {
 
 function Get-NativeChip {
     # WMI reports the physical/virtual processor, even from emulated x64 PowerShell.
-    $processors = @(Get-CimInstance -ClassName Win32_Processor -OperationTimeoutSec 10)
+    try { $processors = @(Get-CimInstance -ClassName Win32_Processor -OperationTimeoutSec 10) }
+    catch {
+        # Codex's sandbox refuses that question. The registry holds the PC's own type, the same from emulated PowerShell.
+        $value = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE).PROCESSOR_ARCHITECTURE
+        switch ([string]$value) {
+            'AMD64' { return 'x64' }
+            'ARM64' { return 'arm64' }
+            default { throw "Unsupported Windows processor architecture $value" }
+        }
+    }
     $architectures = @($processors | Select-Object -ExpandProperty Architecture -Unique)
     if ($architectures.Count -ne 1) { throw 'Windows returned no unique native processor architecture' }
     switch ($architectures[0]) {
@@ -134,6 +157,11 @@ function Get-SessionFiles([string]$Folder, [bool]$Recursive) {
     }
 }
 
+# The ChatGPT app keeps the open chat's file open for writing, and OpenText refuses a file in that state.
+function Open-ChatFile([string]$File) {
+    New-Object IO.StreamReader ([IO.File]::Open($File, 'Open', 'Read', 'ReadWrite, Delete'))
+}
+
 function Read-ChatCode {
     if ($session -cnotmatch '^[A-Za-z0-9_-]{1,100}$') { throw 'The app supplied no valid current chat identifier' }
     if ($app -eq 'claude-code') {
@@ -148,7 +176,7 @@ function Read-ChatCode {
         if (-not $files.Count) {
             $files = @($all | Where-Object {
                 try {
-                    $reader = [IO.File]::OpenText($_)
+                    $reader = Open-ChatFile $_
                     try { $meta = ConvertFrom-Json -InputObject $reader.ReadLine() }
                     finally { $reader.Dispose() }
                     $meta.type -ceq 'session_meta' -and $meta.payload.id -ceq $session
@@ -161,7 +189,7 @@ function Read-ChatCode {
     $attempt = @()
     $identified = $false
     $first = $true
-    $reader = [IO.File]::OpenText($files[0])
+    $reader = Open-ChatFile $files[0]
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
             if (-not $line.Trim()) { continue }
@@ -185,9 +213,14 @@ function Read-ChatCode {
             }
             $words = (Get-ChatText $content).Trim()
             if ($words -match '^(?:<environment_context>|<user_instructions>|# AGENTS\.md instructions)') { continue }
-            $shaped = @([regex]::Matches($words, '(?<![A-Za-z0-9_.-])[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{16,}') | ForEach-Object { $_.Value })
+            # The app's own <skill> message, and the link it writes for a skill picked from the $ list,
+            # are not the person's words, so no code is looked for in them, as in mindy-setup.sh.
+            if ($words -cmatch '^<skill>\s*<name>[^\n]*</name>\s*<path>[^\n]*</path>[\s\S]*</skill>$') { continue }
+            $own = [regex]::Replace($words, '\[\$[^\[\]\n]+\]\([^\n]*?[\\/]SKILL\.md\)', ' ')
+            $shaped = @([regex]::Matches($own, '(?<![A-Za-z0-9_.-])[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{16,}') | ForEach-Object { $_.Value })
+            # A typed $install-bwm, or one picked from the list, is the same fresh request as /install-bwm, as in mindy-setup.sh.
             if ($shaped.Count) { $attempt = $shaped }
-            elseif ($words -match '(?:^/(?:[A-Za-z0-9_-]+:)?install-bwm(?:\s|$)|^\[\$?(?:[A-Za-z0-9_-]+:)?install-bwm\]\([^\n]*/install-bwm/SKILL\.md\)(?:\s|$)|<command-name>/(?:[A-Za-z0-9_-]+:)?install-bwm</command-name>)') { $attempt = @() }
+            elseif ($words -match '(?:^[/$](?:[A-Za-z0-9_-]+:)?install-bwm(?:\s|$)|^\[\$?(?:[A-Za-z0-9_-]+:)?install-bwm\]\([^\n]*[\\/]install-bwm[\\/]SKILL\.md\)(?:\s|$)|<command-name>/(?:[A-Za-z0-9_-]+:)?install-bwm</command-name>)') { $attempt = @() }
         }
     } finally { $reader.Dispose() }
     if (-not $identified) { throw 'The current chat has no matching identity' }
@@ -370,16 +403,42 @@ function Test-CodexGoneMindyMarketplace([string]$Errors) {
     return -not [IO.Directory]::Exists($folder) -and -not [IO.File]::Exists($folder)
 }
 
+# The ChatGPT app keeps its own codex.exe in its versioned Store package, never on PATH. Its commands are told the
+# path; Claude's are not, so setup also asks for the package names registered to this person. findWindowsAppCodex in
+# MY-MIND/MY-SYSTEM/utilities/inference.ts finds the same file: the name pattern and the key are the same there.
+$codexPackagePattern = '^OpenAI\.Codex_(\d+)\.(\d+)\.(\d+)\.(\d+)_[A-Za-z0-9]+__[a-z0-9]+$'
+$registeredPackagesKey = 'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages'
+
+# .NET reads the names, because Get-AppxPackage needs a module that a PowerShell started from the app may not load.
+function Get-RegisteredPackageNames {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($registeredPackagesKey)
+    if (-not $key) { return }
+    try { $key.GetSubKeyNames() } finally { $key.Dispose() }
+}
+
+# Newest version first. Names that cannot be read mean only that no Codex is found here. A person's own account may
+# run the file by its full path but may not list WindowsApps, so that folder is never listed.
+function Get-AppPackageCodexPaths {
+    try {
+        $programFiles = @($env:ProgramW6432, $env:ProgramFiles, [Environment]::GetFolderPath('ProgramFiles')) |
+            Where-Object { $_ } | Select-Object -First 1
+        $names = @(Get-RegisteredPackageNames | Where-Object { [regex]::IsMatch($_, $codexPackagePattern, 'ECMAScript') } |
+            Sort-Object -Property { [version](($_ -split '_')[1]) } -Descending)
+        foreach ($package in $names) { [IO.Path]::Combine($programFiles, 'WindowsApps', $package, 'app\resources\codex.exe') }
+    } catch { }
+}
+
 function Get-SetupApps {
     $result = @{}
     foreach ($id in @('claude-code', 'codex')) {
         $name = if ($id -eq 'claude-code') { 'claude.exe' } else { 'codex.exe' }
-        $specified = if ($id -eq 'claude-code') { $env:CLAUDE_CODE_EXECPATH } else { $env:CODEX_CLI_PATH }
+        $specified = if ($id -eq 'claude-code') { $env:CLAUDE_CODE_EXECPATH } else { $env:CODEX_CLI_PATH, $env:CODEX_APP_RUNTIME_CLI_PATH }
         $candidates = @($specified) + @($env:PATH -split ';' | Where-Object {
             $_ -match '^[A-Za-z]:[\\/]'
         } | ForEach-Object { Join-Path $_ $name }) + @(
             (Join-Path $setupHome ".local\bin\$name"), (Join-Path $setupHome ".claude\local\$name")
         )
+        if ($id -eq 'codex') { $candidates += @(Get-AppPackageCodexPaths) }
         $script:appProbeErrors[$id] = 'No native executable candidate was found'
         foreach ($file in $candidates | Where-Object { $_ } | Select-Object -Unique) {
             if ($file -notmatch '^[A-Za-z]:[\\/]' -or [IO.Path]::GetFileName($file) -ine $name -or -not [IO.File]::Exists($file)) { continue }
@@ -676,7 +735,8 @@ function Send-SetupStop([string]$Cause) {
 }
 
 # Setup entry
-$openssl = $args[0]
+# The preflight only reads, so Codex on Windows starts it with no Git openssl.exe; every other run names it first.
+$openssl = if ($args.Count -and $args[0] -notlike '--*') { $args[0] } else { '' }
 $app = 'claude-code'
 $session = ''
 $action = ''
@@ -692,7 +752,7 @@ $appProbeErrors = @{}
 $stopMessage = $messages.Home
 $step = 'checking the Windows home folder'
 try {
-    for ($index = 1; $index -lt $args.Count; $index++) {
+    for ($index = $(if ($openssl) { 1 } else { 0 }); $index -lt $args.Count; $index++) {
         switch -CaseSensitive ($args[$index]) {
             '--app' { $index++; $app = $args[$index] }
             '--session-id' { $index++; $session = $args[$index] }
@@ -704,7 +764,8 @@ try {
         }
     }
     if ($app -cnotin @('claude-code', 'codex') -or $action -cnotin @('', 'repair', 'update', 'add-app') -or
-        $openssl -notmatch '^[A-Za-z]:[\\/]' -or [IO.Path]::GetFileName($openssl) -ine 'openssl.exe') { throw 'Invalid Windows setup arguments' }
+        (($openssl -or -not $preflight) -and
+            ($openssl -notmatch '^[A-Za-z]:[\\/]' -or [IO.Path]::GetFileName($openssl) -ine 'openssl.exe'))) { throw 'Invalid Windows setup arguments' }
     . (Join-Path $PSScriptRoot 'private-install.ps1')
     $system = [Environment]::GetFolderPath('System')
     $powerShell = Join-Path $system 'WindowsPowerShell\v1.0\powershell.exe'
@@ -829,6 +890,16 @@ try {
         Confirm-InstalledRelease $package $active.selectionDigest $active.harnesses
     } else {
         $transition = if ($active) { 'update' } else { 'install' }
+        # A chosen repair with a newer version out: a release that has the command first puts the installed one right.
+        $putBackCli = Join-Path $package.Engine 'delivery-cli.ts'
+        if ($action -eq 'repair' -and [IO.File]::Exists($putBackCli) -and
+            [IO.File]::ReadAllText($putBackCli).Contains('--put-back-installed-release')) {
+            $step = 'repairing the installed release'
+            $result = Invoke-SetupProgram $package.Bun ($bunOptions + @($putBackCli,
+                '--put-back-installed-release', '--client-root', $clientRoot)) $null 180
+            $putBackResult = Read-SetupChildResult $result 'Release repair'
+            if ($putBackResult.status -cne 'installed-release-checked') { throw 'Release repair did not confirm its result' }
+        }
         $step = 'saving the access code'
         Invoke-ReleaseSetup $package $archive $apps $transition
     }
@@ -848,9 +919,16 @@ try {
     if ($statusLineWarning) {
         Write-Output "Sorry, I couldn't add MINDy's status line. I'll carry on with setup. You can ask me to add it any time."
     }
+    # A person whose commands were all stopped turned Build With MINDy off to get here, so a repair ends with how to turn it on.
+    $turnOnAgain = if ($app -eq 'codex') { "If you turned Build With MINDy off before this repair, turn it on again now: in the ChatGPT app, click your account name at the bottom left, then Settings, then Plugins, and switch on Build With MINDy. MINDy's safety check runs only while it is on." }
+        elseif ($env:CLAUDE_CODE_ENTRYPOINT -ceq 'cli') { "If you turned Build With MINDy off before this repair, turn it on again now: type /plugin and press Enter, press the right arrow to go to Installed, choose Show disabled and press Enter, then choose Build With MINDy and press Enter, and choose Enable plugin and press Enter. Press Esc. MINDy's safety check runs only while it is on." }
+        else { "If you turned Build With MINDy off before this repair, turn it on again now: click Plugins, then Show all, and click Enable beside Build With MINDy. MINDy's safety check runs only while it is on." }
     if ($repair) {
         if ($claudeUpdate) { Write-Output 'MINDy is already up to date.' }
-        elseif ($app -eq 'claude-code' -and $action -eq 'repair') { Write-Output 'I repaired the MINDy files and install record on this computer. MINDy is up to date.' }
+        elseif ($action -eq 'repair') {
+            Write-Output 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
+            Write-Output $turnOnAgain
+        }
         else { Write-Output "The latest version of MINDy is installed." }
     } elseif (-not ($claudeUpdate -or $claudeRepairUpdate)) {
         Write-Output 'Build With MINDy is now in a folder called mindy in your home folder.'
@@ -879,11 +957,21 @@ try {
             $closeCodexChats | ForEach-Object { Write-Output $_ }
         }
     } elseif (-not $repair -and $active -and -not $sameVersion) {
+        # Only in the ChatGPT app and Codex: a Claude repair that updates ends above, and its update turns the plugin on.
+        if ($action -eq 'repair') { Write-Output $turnOnAgain }
         Write-Output 'I updated MINDy. Close any chats you opened before this update, then start a new session in the app you set up.'
         # An update that registered Claude too changed the copy Claude has loaded.
         if ($apps.ContainsKey('claude-code')) { $quitClaudeFully | ForEach-Object { Write-Output $_ } }
-    } else { Write-Output 'Start a new session in the app you set up.' }
+    } elseif ($action -eq 'repair') { Write-Output 'Then start a new session in the app you set up.' }
+    else { Write-Output 'Start a new session in the app you set up.' }
     Write-Output "A window opened before mindy was added won't find it. Open a new PowerShell or Command Prompt window, type mindy and press Enter."
+    # The last lines of every finished step in the ChatGPT app and Codex, the same as in mindy-setup.sh and the skill.
+    if ($app -eq 'codex') {
+        Write-Output 'If you are in the ChatGPT app:'
+        Write-Output 'MINDy''s safety check works in the ChatGPT app only after you switch it on, and each update switches it off again. To switch it on, click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If Build With MINDy says "need review", click it, then Trust all. The app warns that hooks may be unsafe. The ones listed there are MINDy''s own.'
+        Write-Output 'Click Plugins in the sidebar, then click the round-arrows button beside Search plugins. Next, look at the top left of the app: if it says ChatGPT, click it and choose Codex. Then click New chat and type $mindysetup'
+        Write-Output 'In other apps, start a new chat and type $mindysetup'
+    }
     exit 0
 } catch {
     $routeConflict = $_.Exception.Message -ceq 'MINDY_WINDOWS_COMMAND_CONFLICT'
@@ -911,6 +999,8 @@ try {
             }
         }
         $received = Send-SetupStop $cause
+        # Someone repairing an installed MINDy may have turned Build With MINDy off, and /bwmteam with it.
+        $chosenRepair = $active -and $action -eq 'repair'
         if ($note) {
             try { [IO.File]::AppendAllText($note, "received=$received" + [Environment]::NewLine) }
             catch {
@@ -921,23 +1011,28 @@ try {
         }
         if ($stopMessage -eq $messages.PrivateFolders) {
             $help = if ($active) { 'Type /bwmteam and tell us what happened.' } else { 'Tell the BWM group what happened.' }
+            if ($chosenRepair) { $help = "If you'd like help, type /mindyteam and tell us what happened." }
             $stopMessage = $stopMessage -f $help
         } elseif ($code) {
             $receipt = if ($received) { "We've been sent the details." } else { "We couldn't confirm that the details reached us." }
             $help = if ($active) { 'open your MINDy folder and type /bwmteam.' } else { 'ask in the BWM group.' }
+            if ($chosenRepair) { $help = 'type /mindyteam.' }
             if ($stopMessage -eq $messages.Setup) {
-                $next = if ($received) { "If you'd like help, $help" }
+                $next = if ($chosenRepair -and $received) { "If you'd like help, type /mindyteam and tell us what happened." }
+                        elseif ($chosenRepair) { 'Type /mindyteam and tell us which step stopped and what you saw.' }
+                        elseif ($received) { "If you'd like help, $help" }
                         elseif ($active) { 'Open your MINDy folder and type /bwmteam. Tell us which step stopped and what you saw.' }
                         else { 'Tell the BWM group which step stopped and what you saw.' }
                 if ($routeConflict) {
-                    $stopMessage = "Sorry, setup found another command called mindy that opens first. MINDy is installed and you can open your work from the app you set up. $receipt If you want to open your work by typing mindy, rename or move the other command, then type /install-bwm with your access code and choose repair. If you need help with the other command, type /bwmteam and tell us what happened."
+                    $team = if ($chosenRepair) { '/mindyteam' } else { '/bwmteam' }
+                    $stopMessage = "Sorry, setup found another command called mindy that opens first. MINDy is installed and you can open your work from the app you set up. $receipt If you want to open your work by typing mindy, rename or move the other command, then type /install-bwm with your access code and choose repair. If you need help with the other command, type $team and tell us what happened."
                 } else { $stopMessage = "Sorry, setup stopped while $step. $receipt $next" }
             } else {
                 $stopMessage = $stopMessage -f $receipt, $help
             }
         }
     }
-    Write-Output $stopMessage
+    Write-Output (ConvertTo-MindyAppWords $stopMessage)
     exit 1
 } finally {
     $code = $null

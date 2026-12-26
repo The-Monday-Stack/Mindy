@@ -1,3 +1,3 @@
 interface:
-  display_name: "Install BWM"
-  short_description: "Use /install-bwm with your access code."
+  display_name: "install-bwm"
+  short_description: "Set up Build With MINDy with your access code."
