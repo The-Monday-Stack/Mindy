@@ -14,7 +14,7 @@ function ConvertTo-MindyAppWords([string]$Words) {
     if ($app -ne 'codex') { return $Words }
     return -join ([regex]::Split($Words, '(?<=[.!?][ \t]+)(?![ \t])') | ForEach-Object {
         if ($_.Contains('Claude')) { $_ }
-        else { [regex]::Replace($_, '(?<![\w.~/\\:=$-])/(mybackupmap|install-bwm|install-mts|mydiagnose|mylandmark|mindysetup|mybotport|myexplain|myoptions|mysquashy|mindyteam|mybackup|mysearch|chatpath|myjoe90|myskill|bwmteam|myarea|mykeys|myload|mymind|mynext|mysave|my101|myaim|myarc|myend|mymap|my)(?![\w/\\-]|\.\w)', '$$$1') }
+        else { [regex]::Replace($_, '(?<![\w.~/\\:=$-])/(myreportsoff|mybackupmap|myreportson|install-bwm|install-mts|mydiagnose|mylandmark|mindysetup|mybotport|myexplain|myoptions|mysquashy|mindyteam|mybackup|mysearch|chatpath|myjoe90|myskill|bwmteam|myarea|mykeys|myload|mymind|mynext|mysave|my101|myaim|myarc|myend|mymap|my)(?![\w/\\-]|\.\w)', '$$$1') }
     })
 }
 $messages = @{
@@ -34,7 +34,49 @@ $messages = @{
     Trust = "Sorry, setup couldn't verify the Build With MINDy download. {0} Try /install-bwm again with your access code. If it stops again, {1}"
     Setup = 'Sorry, setup stopped while installing MINDy on this computer. Tell the BWM group which step stopped and what you saw.'
     PrivateFolders = 'Sorry, setup stopped while checking the private folders it needs on this PC. {0}'
+    # The setup server's refusals, in the words of mindy-setup.sh. member-sentences.test.ts holds the two together.
+    NotIssued = "Sorry, setup couldn't use that code. It looks like a MINDy TimeSaver code, and the two products use different codes. Nothing was installed. Type /install-bwm with your Build With MINDy access code, please."
+    NotIssuedSaved = "Sorry, the saved access code couldn't install Build With MINDy. Nothing was installed. If you have a newer Build With MINDy code, please type /install-bwm with it. Otherwise, message the BWM group for help."
+    NotActive = "Sorry, this access code is no longer active, so setup couldn't install Build With MINDy. {0} If you have a newer code, please type /install-bwm with it. Otherwise, message the BWM group and let us know."
+    NotActiveSaved = "Sorry, the saved access code is no longer active, so setup couldn't install Build With MINDy. {0} If you have a newer code, please type /install-bwm with it. Otherwise, message the BWM group for help."
+    NotActiveUnsent = "Sorry, this access code is no longer active, so setup couldn't install Build With MINDy. We couldn't receive the details. Please message the BWM group and tell us what happened."
+    TooMany = "Sorry, MINDy's setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then type /install-bwm with your access code again."
+    TooManySaved = "Sorry, MINDy's setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then type /install-bwm and choose the same step again."
 }
+# Three lines for the /install-bwm skill alone, as in mindy-setup.sh: which safety-check sentence it says. It never relays them.
+$codexHooksToSwitchOn = "MINDy's hooks are in place for Codex."
+$codexHooksNeedNothing = "MINDy's hooks for Codex need nothing from you."
+$codexHooksNotListed = "MINDy has looked for its hooks in Codex."
+# The server's own words for those refusals (build-machine-stack src/mindy-gate-rules.js), compared exactly and never
+# shown: every spelling that mindy-setup.sh accepts.
+$gateRefusals = @{
+    NotIssued = @(
+        "This code is not one Mike issued. Check the code in Mike's message, or ask Mike."
+        "This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then type /install-bwm with it."
+        "This is not a MINDy access code, so setup can't use it. Copy the code again in full from the message it came in, then type /install-bwm with it."
+        "This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then type /mindy with it."
+    )
+    NotActive = @(
+        'This code is no longer active. Ask Mike.'
+        "This MINDY access code is no longer active, so it can't download MINDY."
+        "This MINDy access code is no longer active, so it can't download MINDy."
+    )
+    TooMany = @(
+        'Too many requests. Wait a minute and try again.'
+        "Too many tries from this internet connection in the last minute, so MINDY's download server is pausing for a moment. Wait a minute, then type /install-bwm with your access code again."
+        "Too many tries from this internet connection in the last minute, so MINDy's download server is pausing for a moment. Wait a minute, then type /install-bwm with your access code again."
+        "Too many tries from this internet connection in the last minute, so MINDY's download server is pausing for a moment. Wait a minute, then type /mindy with your access code again."
+    )
+}
+
+# The engine's answers that the same step would only get again: the code is refused, this PC has another one, or the person
+# changed one of MINDy's files. An update that gets one of them doesn't say to try again.
+$repeatedRefusals = $gateRefusals.NotIssued + $gateRefusals.NotActive + @(
+    'The Windows enrollment access code did not verify against the built-in member key'
+    'The Windows verifier record belongs to another membership or installation'
+    'A different Build With MINDy access code is already saved'
+    'Refusing to overwrite client-modified owned file: '
+)
 
 function Get-JsonFile([string]$Path, [long]$Limit = 4MB) {
     Assert-SetupPath $Path
@@ -243,6 +285,8 @@ function Invoke-SetupProgram([string]$File, [string[]]$Values, [byte[]]$InputByt
     }
     if ($EnrollmentEvidence) { $info.EnvironmentVariables['MINDY_WINDOWS_ENROLLMENT_DIAGNOSTICS'] = '1' }
     $info.EnvironmentVariables['BUN_RUNTIME_TRANSPILER_CACHE_PATH'] = '0'
+    # This setup keeps the path of the person's hooks.json out of its report, so the engine may name it.
+    $info.EnvironmentVariables['MINDY_SETUP_KEEPS_HOOKS_FILE'] = '1'
     $info.EnvironmentVariables['HOME'] = $setupHome
     $info.EnvironmentVariables['USERPROFILE'] = $setupHome
     # .NET Framework opens a redirected child's input with [Console]::InputEncoding and writes that
@@ -311,7 +355,11 @@ function Get-SetupCode {
         }
         return $attempt[0]
     }
-    if ($action) { return Read-SavedCode }
+    if ($action) {
+        # As in mindy-setup.sh, a refusal of the saved code says so and sends the person back to the step they chose.
+        foreach ($refusal in 'NotIssued', 'NotActive', 'TooMany') { $messages[$refusal] = $messages[$refusal + 'Saved'] }
+        return Read-SavedCode
+    }
 }
 
 function Invoke-GateRequest([string]$Url, [long]$Limit, [string]$Destination, [string]$Body) {
@@ -335,8 +383,28 @@ function Invoke-GateRequest([string]$Url, [long]$Limit, [string]$Destination, [s
         $failed = $_.Exception.Response
         if ($failed) {
             $status = [int]$failed.StatusCode
-            $failed.Dispose()
-            throw "Setup server returned HTTP $status"
+            $refused = "Setup server returned HTTP $status"
+            $kinds = if ($status -eq 429) { 'TooMany' } elseif ($status -in 401, 403) { 'NotIssued', 'NotActive' }
+            try {
+                # An answer that is too long, too slow, cut short or not the server's JSON leaves the status alone.
+                $source = $failed.GetResponseStream()
+                $buffer = New-Object byte[] 4096
+                $length = 0
+                $timer.Restart()
+                while ($kinds -and ($count = $source.Read($buffer, $length, $buffer.Length - $length)) -gt 0) {
+                    $length += $count
+                    if ($length -eq $buffer.Length -or $timer.Elapsed.TotalSeconds -gt 10) { throw 'The refusal was too long or too slow' }
+                }
+                $said = (ConvertFrom-Json -InputObject ([Text.Encoding]::UTF8.GetString($buffer, 0, $length))).error
+                foreach ($kind in $kinds) {
+                    # IndexOf compares each character. PowerShell's own operators pass over the ones that show nothing.
+                    if ([Array]::IndexOf($gateRefusals[$kind], $said) -lt 0) { continue }
+                    $refused += ": $said"
+                    # A refused stop report ($Body) leaves the sentence of the stop it reports.
+                    if (-not $Body) { $script:stopMessage = $messages[$kind] }
+                }
+            } catch { } finally { $failed.Dispose() }
+            throw $refused
         }
         throw
     }
@@ -471,6 +539,190 @@ function Get-SetupApps {
     return $result
 }
 
+function Assert-EnrolledApps($Found) {
+    foreach ($id in $active.harnesses) {
+        if (-not $Found.ContainsKey($id)) { throw "A previously enrolled app did not pass its setup probes: $($appProbeErrors[$id])" }
+    }
+}
+
+# Whether Build With MINDy is on in the ChatGPT app and Codex, which share one switch: $true, $false, or nothing when
+# Codex does not clearly say. It changes nothing and never stops setup. Naming the marketplace keeps Codex from waiting
+# for its remote catalog.
+function Get-CodexSwitch([string]$File = $apps['codex']) {
+    try {
+        $list = Invoke-SetupProgram $File @('plugin', 'list', '--json', '--marketplace', 'mindy-marketplace') $null 10
+        if ($list.Status -ne 0) { return }
+        $listed = @((ConvertFrom-Json -InputObject $list.Output).installed | Where-Object { $_.pluginId -ceq 'build-with-mindy@mindy-marketplace' })
+        if ($listed.Count -eq 1 -and $listed[0].enabled -is [bool]) { return $listed[0].enabled }
+    } catch { }
+}
+
+# Whether an app itself says that Build With MINDy is on in it. When it does not clearly say, it is not.
+function Test-AppHasMindy([string]$Id, [string]$File) {
+    if ($Id -eq 'codex') { return (Get-CodexSwitch $File) -eq $true }
+    try {
+        $list = Invoke-SetupProgram $File @('plugin', 'list', '--json') $null 10
+        return $list.Status -eq 0 -and @((ConvertFrom-Json -InputObject $list.Output) | Where-Object {
+            $_.id -ceq 'build-with-mindy@mindy-marketplace' -and $_.scope -ceq 'user' -and $_.enabled -eq $true }).Count -gt 0
+    } catch { return $false }
+}
+
+# Why the engine stopped at our Codex hooks, from its first line: FILE_UNREADABLE or FILE_NOT_WRITTEN with the person's
+# hooks.json, or NOT_LISTED, which only a chosen update has words for. $Moment says what they are told: that setup or the
+# update stopped, that the repair went through, or that MINDy isn't in the apps yet.
+function Read-CodexHooksStop($Result, [string]$Moment) {
+    $why = ([string]$Result.Errors -split '\r?\n')[0]
+    if ($Result.Status -eq 0 -or $why -cnotmatch '^\{"code":"MINDY_CODEX_HOOKS_([A-Z_]+)",') { return }
+    $kind = $Matches[1]
+    if ($kind -cin @('FILE_UNREADABLE', 'FILE_NOT_WRITTEN')) {
+        try { $script:hooksFile = (ConvertFrom-Json -InputObject $why).hooksFile } catch { }
+        if (-not $hooksFile) { return }
+    } elseif ($kind -cne 'NOT_LISTED' -or $Moment -cne 'update') { return }
+    $script:hooksStop = $kind
+    $script:hooksMoment = $Moment
+}
+
+# The same words as in mindy-setup.sh, and for mindy recover in codex-hooks-lay.ts. The command is written here in the
+# app's own form, because the change to $ passes over a sentence with Claude in it, and a folder can be called that.
+function Get-CodexHooksStopWords([string]$Receipt) {
+    $setupCommand = if ($app -eq 'codex') { '$install-bwm' } else { '/install-bwm' }
+    if ($hooksStop -ceq 'NOT_LISTED') {
+        # The receipt has a line of its own, because these words end with an address.
+        return @("Sorry, the update stopped before it changed anything, and your MINDy still works as it did. MINDy couldn't put its safety check in its new place for the ChatGPT app and Codex. Type $setupCommand and choose the update again. If it stops here again, open https://install.mindy.build/help", $Receipt).Where({ $_ }) -join [Environment]::NewLine
+    }
+    $opening = 'Sorry, setup stopped before it changed anything. The ChatGPT app and Codex keep'
+    $choice = 'again.'
+    $cannot = ", so MINDy can't add its safety check there"
+    if ($hooksMoment -ceq 'update') {
+        $opening = 'Sorry, the update stopped before it changed anything, and your MINDy still works as it did. The ChatGPT app and Codex keep'
+        $choice = 'and choose the update again.'
+    } elseif ($hooksMoment -cne 'setup') {
+        $opening = if ($hooksMoment -ceq 'apps') { "Sorry, MINDy couldn't be added to your apps yet. The ChatGPT app and Codex keep" }
+                   else { "MINDy is repaired, but its safety check can't work in the ChatGPT app or Codex yet. They keep" }
+        $choice = 'and choose Repair MINDy again.'
+        $cannot = ''
+    }
+    $lines = if ($hooksStop -ceq 'FILE_UNREADABLE') {
+        "$opening their hooks in a file called hooks.json, and something in yours can't be read$cannot. To fix it, start a new chat and paste this:"
+        "Please find what can't be read in $hooksFile, tell me what it is, and mend it without removing any of my hooks."
+    } else {
+        "$opening their hooks in a file called hooks.json, and MINDy couldn't add its safety check to yours. Close any program that has $hooksFile open, then type $setupCommand $choice If it stops here again, start a new chat and paste this:"
+        "Please find out why $hooksFile can't be changed, and tell me. Ask me before you put it right, and don't change what's in it."
+    }
+    return (@($lines) + "Then type $setupCommand $choice $Receipt".Trim()) -join [Environment]::NewLine
+}
+
+# Setup before this one was cut off while it added MINDy to the apps. The installed release does that now, in the apps
+# that it was chosen for, and only after the checks of the apps that an install makes.
+function Complete-AddingToApps($Package, $Found) {
+    $script:step = 'checking which apps are on this PC'
+    $script:stopMessage = $messages.Apps
+    if (-not $found) { $found = Get-SetupApps }
+    Assert-EnrolledApps $found
+    # Read here as before an update, because finishing one leaves Build With MINDy on in Codex too.
+    if ($repairResult.appsNotAdded -ceq 'update' -and 'codex' -cin @($active.harnesses)) { $script:codexWas = Get-CodexSwitch $found['codex'] }
+    $script:step = 'activating Build With MINDy'
+    $script:stopMessage = $messages.Setup
+    $finishArgs = $bunOptions + @((Join-Path $Package.Engine 'delivery-cli.ts'), '--finish-adding-to-apps', '--client-root', $clientRoot)
+    foreach ($id in $active.harnesses) { $finishArgs += @("--windows-$id-path", $found[$id]) }
+    $finish = Invoke-SetupProgram $Package.Bun $finishArgs $null 320
+    Read-CodexHooksStop $finish 'apps'
+    $finished = Read-SetupChildResult $finish 'Release activation'
+    if ($finished.status -cne 'added-to-apps') { throw 'Release activation did not confirm its result' }
+    # Codex was asked again now, just before the plugin came.
+    if ($finished.codexHooks) { $script:codexHooks = $finished.codexHooks }
+    return $found
+}
+
+# The free room for this person on the disk that holds each folder, in bytes. Windows is asked about the folder itself, so
+# a disk mounted in a folder and a junction give the disk behind them, and a limit on this person's room counts. A program
+# of its own asks, so that an answer that never comes ends at the time limit.
+$freeRoomHelper = @'
+$ErrorActionPreference = 'Stop'
+$folders = (New-Object IO.StreamReader ([Console]::OpenStandardInput()), (New-Object Text.UTF8Encoding $false)).ReadToEnd() -split "`n"
+Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+public static class MindyFreeRoom {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool GetDiskFreeSpaceEx(string folder, out long free, out long total, out long totalFree);
+}
+"@
+foreach ($folder in $folders) {
+    [long]$free = 0; [long]$total = 0; [long]$totalFree = 0
+    if (-not [MindyFreeRoom]::GetDiskFreeSpaceEx($folder, [ref]$free, [ref]$total, [ref]$totalFree)) { exit 1 }
+    [Console]::Out.WriteLine($free)
+}
+'@
+function Get-FreeRoom([string[]]$Folders) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($freeRoomHelper))
+    $asked = Invoke-SetupProgram $powerShell @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded) ([Text.Encoding]::UTF8.GetBytes($Folders -join "`n")) 20
+    $rooms = @(([string]$asked.Output).Trim() -split '\r?\n')
+    if ($asked.Status -ne 0 -or $rooms.Count -ne $Folders.Count -or @($rooms -cnotmatch '^\d{1,18}\z').Count) { throw 'The free room could not be read' }
+    return [long[]]$rooms
+}
+
+# An update to another version first looks at the free room, before anything is downloaded. At its most an update took
+# 673 MB on a PC and 509 MB on a Mac (measured 27 December 2026), and setup asks for 1 GB on each disk that holds a part:
+# the one with the MINDy folder, where setup's own temporary folder is too, and the one with the engine's temporary folder.
+# A chosen repair is never asked, also when it brings a newer version: it can be the only way back for somebody whose
+# MINDy doesn't start.
+$updateRoom = 1000000000
+# The disks with too little room, the one with the MINDy folder first. None when there is enough or when it can't be told:
+# this look never stops an update by its own fault.
+function Get-DisksShortOfRoom {
+    try {
+        $temporary = @($env:TEMP, $env:TMP, [IO.Path]::GetTempPath()).Where({ $_ }, 'First')[0]
+        $folders = $clientRoot, $temporary
+        $rooms = Get-FreeRoom $folders
+        $seen = @()
+        for ($index = 0; $index -lt $folders.Count; $index++) {
+            # Behind a junction or a disk mounted in a folder, the letter in the path is not the disk's own.
+            $drive = 'this computer'
+            try {
+                Assert-SetupPath $folders[$index]
+                if ($folders[$index] -match '^[A-Za-z]:') { $drive = 'drive ' + $Matches[0].ToUpperInvariant() }
+            } catch { }
+            if ($rooms[$index] -ge $updateRoom -or ($drive -ne 'this computer' -and $drive -in $seen)) { continue }
+            $seen += $drive
+            @{ Drive = $drive; Words = "$($rooms[$index]) bytes on $drive, the disk with the $(('MINDy', 'temporary')[$index]) folder" }
+        }
+    } catch { }
+}
+
+function Get-RetainedRelease {
+    $retained = Join-Path $clientRoot ('.mindy\system-releases\' + $active.manifestDigest.Substring(7) + '\release-source')
+    Assert-PrivateSetupEntry $retained
+    return $retained
+}
+
+# The installed version clears MINDy's old versions, as the end of an update does. A version from before it could do that
+# doesn't name the option in its own file, and is never started for it. What came of it is words for the stop's reason.
+function Clear-OldVersions {
+    try {
+        $retained = Get-RetainedRelease
+        $clearCli = Join-Path $retained 'components\mindy-engine\mindy-install\delivery-cli.ts'
+        if (-not [IO.File]::ReadAllText($clearCli).Contains('--clear-old-versions')) { return "not cleared, because the installed version can't do that yet" }
+        # Confirm-SignedRelease reads these two: here it checks the installed release and not the new one.
+        $release = @{ Version = $active.version }
+        $repair = $true
+        $package = Confirm-SignedRelease $retained
+        # The clear-out ends by itself after 30 seconds.
+        $cleared = Invoke-SetupProgram $package.Bun ($bunOptions + @((Join-Path $package.Engine 'delivery-cli.ts'),
+            '--clear-old-versions', '--client-root', $clientRoot)) $null 60
+        if ($cleared.Status -ne 0) { return "the clear-out stopped (exit $($cleared.Status)): $($cleared.Errors)" }
+        return ([string]$cleared.Output).Trim()
+    } catch { return "not cleared: $($_.Exception.Message)" }
+}
+
+function Assert-RoomForUpdate {
+    if (-not @(Get-DisksShortOfRoom).Count) { return }
+    $oldVersions = Clear-OldVersions
+    $short = @(Get-DisksShortOfRoom)
+    if (-not $short.Count) { return }
+    $script:shortDrive = $short[0].Drive
+    throw "An update needs $updateRoom bytes free, and there are $(@($short | ForEach-Object { $_.Words }) -join ' and '). Old versions: $oldVersions"
+}
+
 function Get-WindowsArchive {
     $path = Join-Path $workingDirectory 'mindy-windows.tgz'
     Invoke-GateRequest "$gate/-/mindy-$($release.Version)-windows.tgz" 256MB $path
@@ -544,7 +796,11 @@ function Expand-VerifiedArchive([string]$Archive) {
     $unpacked = Join-Path $workingDirectory 'unpacked'
     [void][IO.Directory]::CreateDirectory($unpacked)
     $unpack = Invoke-SetupProgram (Join-Path $system 'tar.exe') @('-xzf', $Archive, '-C', $unpacked) $null 90
-    if ($unpack.Status -ne 0) { throw "Windows could not unpack the setup archive: $($unpack.Errors)" }
+    if ($unpack.Status -ne 0) {
+        # tar's own words, in every Windows language. They come last on its line, after any path.
+        if (($unpack.Errors -split '\r?\n') -cmatch ': No space left on device\z') { $script:diskFull = $true }
+        throw "Windows could not unpack the setup archive: $($unpack.Errors)"
+    }
     return Join-Path $unpacked 'package\release'
 }
 
@@ -588,7 +844,20 @@ function Confirm-ReleasePackage([string]$Archive) {
 
 function Read-SetupChildResult($Result, [string]$Stage) {
     $detail = "$($Result.Errors) $($Result.Output)".Trim()
-    if ($Result.Status -ne 0) { throw "${Stage} stopped (exit $($Result.Status)): $detail" }
+    if ($Result.Status -ne 0) {
+        # Read only in the engine's diagnostic line. It takes paths out of that line, and a Windows name can't hold the colon.
+        foreach ($line in ([string]$Result.Errors -split '\r?\n')) {
+            if (-not $line.StartsWith('{"diagnostic":', [StringComparison]::Ordinal)) { continue }
+            try { $diagnostic = (ConvertFrom-Json -InputObject $line).diagnostic } catch { continue }
+            if ($diagnostic -is [string] -and $diagnostic.Contains('ENOSPC: no space left on device, ')) { $script:diskFull = $true }
+        }
+        # Only the engine's first line says why it stopped. It can also say that MINDy can't use this disk, as mindy-setup.sh reads it.
+        $why = ([string]$Result.Errors -split '\r?\n')[0]
+        if (@($repeatedRefusals | Where-Object { $why.Contains($_) }).Count -or
+            ($why.StartsWith('{"code":"CAPABILITY_UNSUPPORTED",', [StringComparison]::Ordinal) -and
+                $Result.Errors.Contains('"providerId":"filesystem.probe-v1"'))) { $script:sameStepCanHelp = $false }
+        throw "${Stage} stopped (exit $($Result.Status)): $detail"
+    }
     if (-not ([string]$Result.Output).Trim()) { throw "$Stage exited 0 without producing its result. $detail" }
     try { return ConvertFrom-Json -InputObject $Result.Output }
     catch { throw "$Stage returned an invalid result. $detail" }
@@ -649,6 +918,67 @@ function Add-EnrollmentPipeEvidence([string]$Output, [hashtable]$Evidence) {
     }
 }
 
+# Whether a first install had begun in the mindy folder, so that this try finishes it beside whatever the person has put
+# there since. Two records say so, and setup begins neither in a folder with something of theirs: its own sign, and the
+# verifier record, which takes the sign's place as soon as the access code is saved. A .mindy folder alone says nothing.
+function Test-SetupBegan {
+    try {
+        $sign = Join-Path $clientRoot '.mindy\setup-began.txt'
+        if ([IO.File]::Exists($sign)) {
+            Assert-PrivateSetupEntry $sign
+            # It names its folder, so a copy of it in another one says nothing there.
+            if ([IO.File]::ReadAllText($sign) -ceq $clientRoot) { return $true }
+        }
+        $path = Join-Path $clientRoot '.mindy\update-verifier.json'
+        if (-not [IO.File]::Exists($path)) { return $false }
+        Assert-PrivateSetupEntry $path
+        $verifier = Get-JsonFile $path 32KB
+        return $verifier.platform -ceq 'win32' -and $verifier.subjectId -ceq $code.Split('.')[0]
+    } catch { return $false }
+}
+
+# Whether the file with the sign's name is setup's to replace or remove: a sign for this or another folder, or one that a
+# power cut left empty or zeroed. Anything else there is the person's and stays.
+function Test-SetupSign([string]$Sign) {
+    if (-not [IO.File]::Exists($Sign)) { return $false }
+    if ((New-Object IO.FileInfo $Sign).Length -gt 4KB) { return $false }
+    return [IO.File]::ReadAllText($Sign).Trim([char]0) -cmatch '\A(?:[^\r\n]+[\\/]mindy)?\z'
+}
+
+# Setup's own sign, for a mindy folder that isn't there or has nothing of the person's. It is written through to the disk
+# in setup's own folder and then goes into place in one move, with the folders that aren't there yet. So a cut leaves the
+# whole sign, or a folder that is as it was. Another program, such as a virus scanner, can hold a new file for a moment,
+# so the move is tried for two seconds. When the sign can't be written, setup goes on without it.
+function Save-SetupBegan {
+    try {
+        $made = Join-Path $scratch 'mindy'
+        $madeState = Join-Path $made '.mindy'
+        $madeSign = Join-Path $madeState 'setup-began.txt'
+        New-PrivateSetupDirectory $made
+        New-PrivateSetupDirectory $madeState
+        $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($clientRoot)
+        $stream = [IO.File]::Create($madeSign)
+        try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) }
+        finally { $stream.Dispose() }
+        $state = Join-Path $clientRoot '.mindy'
+        for ($try = 1; ; $try++) {
+            try {
+                if (-not [IO.Directory]::Exists($clientRoot)) { [IO.Directory]::Move($made, $clientRoot) }
+                elseif (-not [IO.Directory]::Exists($state)) { [IO.Directory]::Move($madeState, $state) }
+                else {
+                    $sign = Join-Path $state 'setup-began.txt'
+                    if (Test-SetupSign $sign) { [IO.File]::Delete($sign) }
+                    [IO.File]::Move($madeSign, $sign)
+                }
+                break
+            } catch {
+                if ($try -ge 10) { throw }
+                Start-Sleep -Milliseconds 200
+            }
+        }
+    } catch { }
+}
+
 function Invoke-ReleaseSetup($Package, [string]$Archive, $Apps, [string]$Transition) {
     $entry = Join-Path $Package.Engine 'delivery-credential-cli.ts'
     $enrolArgs = $bunOptions + @($entry, 'bootstrap-with-code',
@@ -674,6 +1004,10 @@ function Invoke-ReleaseSetup($Package, [string]$Archive, $Apps, [string]$Transit
         (Compare-Object @($verifier.harnessIds) @($Apps.Keys) -CaseSensitive)) {
         throw 'Credential enrollment did not leave the expected Windows verifier record'
     }
+    # The verifier record says from here on that setup had begun in this folder.
+    # Not removed, the sign stops this try: an older version would refuse it, and only after the switch.
+    $sign = Join-Path $clientRoot '.mindy\setup-began.txt'
+    if (Test-SetupSign $sign) { [IO.File]::Delete($sign) }
     $script:step = 'activating Build With MINDy'
     $operation = 'mindy-setup-' + [Guid]::NewGuid().ToString('N')
     $deliveryArgs = $bunOptions + @((Join-Path $Package.Engine 'delivery-cli.ts'),
@@ -682,13 +1016,25 @@ function Invoke-ReleaseSetup($Package, [string]$Archive, $Apps, [string]$Transit
         '--client-root', $clientRoot)
     foreach ($id in $Apps.Keys) { $deliveryArgs += @("--windows-$id-path", $Apps[$id]) }
     $delivery = Invoke-SetupProgram $Package.Bun $deliveryArgs $null 320
+    # A chosen repair that brings a newer version keeps setup's general words.
+    if ($action -ne 'repair') { Read-CodexHooksStop $delivery $(if ($action -eq 'update') { 'update' } else { 'setup' }) }
     $receipt = Read-SetupChildResult $delivery 'Release activation'
     if ($receipt.format -cne 'mindy.delivery-execution-receipt.v1' -or $receipt.operationId -cne $operation -or
         $receipt.manifestDigest -cne $Package.ManifestDigest -or $receipt.selectionDigest -cnotmatch '^sha256:[a-f0-9]{64}$') {
         throw 'Release activation did not return the receipt for this setup'
     }
+    $script:codexHooks = $receipt.codexHooks
     $script:step = 'checking that Build With MINDy is installed'
     Confirm-InstalledRelease $Package $receipt.selectionDigest @($Apps.Keys)
+}
+
+# Whether an error of setup's own says that the disk is full. PowerShell wraps it, and its words change with Windows'
+# language, so only Windows' two numbers for a full disk (112 and 39) are read.
+function Test-DiskFullError([Exception]$Failure) {
+    for (; $Failure; $Failure = $Failure.InnerException) {
+        if ($Failure -is [IO.IOException] -and $Failure.HResult -in 0x80070070, 0x80070027) { return $true }
+    }
+    return $false
 }
 
 function Protect-StopReason([string]$Text) {
@@ -701,8 +1047,45 @@ function Protect-StopReason([string]$Text) {
         }
     }
     $Text = $Text -replace $codePattern, '[code removed]'
+    # The path of the person's hooks.json, whole and as what is left of it after an apostrophe in a folder's name.
+    if ($Text -cmatch 'MINDY_CODEX_HOOKS_FILE_') {
+        $Text = $Text -creplace '"hooksFile":"(?:[^"\\]|\\.)*"', '"hooksFile":"[path removed]"'
+        $Text = $Text -creplace "('outside-MINDY'|\[path\])(?:[^""\\]|\\.)*", '$1'
+    }
     # Keep the diagnostic around a path without keeping drive, UNC or Git Bash paths.
-    $Text = $Text -replace '(?i)(?:[a-z](?::|%3a)(?:[\\/]|%5c|%2f)|[\\/]{2}[^\s\\/]+[\\/]|(?<![\w/])/[a-z]/)[^:\r\n"''<>|]*', '[path removed]'
+    $pathStart = '(?:file:///|[\\/]{2}\?[\\/])?(?:[a-z](?::|%3a)(?:[\\/]|%5c|%2f)|[\\/]{2}[^\s\\/]+[\\/]|(?<![\w/])/[a-z]/)'
+    # A mark in Clients' Secret looks like an end until we see the real closing mark.
+    foreach ($folder in @($clientRoot, $setupHome)) {
+        if ($folder -and $folder.Contains("'")) { $pathStart = [regex]::Escape($folder) + '|' + $pathStart }
+    }
+    $start = [regex]('(?i)(?<quote>["'']?)(?:' + $pathStart + ')')
+    $result = New-Object System.Text.StringBuilder
+    $offset = 0
+    while (($hit = $start.Match($Text, $offset)).Success) {
+        $quote = $hit.Groups['quote'].Value
+        [void]$result.Append($Text.Substring($offset, $hit.Index - $offset)).Append($quote).Append('[path removed]')
+        $begin = $hit.Index + $hit.Length
+        $end = $begin
+        $closing = -1
+        $fallback = -1
+        while ($end -lt $Text.Length -and $Text[$end] -notmatch '[:<>|\r\n"]') {
+            $mark = $Text[$end]
+            if ($mark -eq '/' -or $mark -eq '\') { $fallback = -1 }
+            if ($mark -eq "'") {
+                $before = $Text[$end - 1]
+                $after = if ($end + 1 -lt $Text.Length) { $Text[$end + 1] } else { '' }
+                if ($before -match '[\s(]' -and $after -match '\S' -and ($closing -ge 0 -or !$quote)) { break }
+                if ($quote -eq "'" -and $before -match '\S' -and $after -match '^($|[\s,;:.)])') { $closing = $end }
+                if ($fallback -lt 0 -and !($before -match '\w' -and $after -match '\w')) { $fallback = $end }
+            }
+            $end++
+        }
+        if ($quote -eq '"' -and $end -lt $Text.Length -and $Text[$end] -eq '"') { $closing = $end }
+        if ($closing -ge 0) { $offset = $closing }
+        elseif ($fallback -ge 0) { $offset = $fallback }
+        else { $offset = $end }
+    }
+    $Text = $result.Append($Text.Substring($offset)).ToString()
     $Text = ($Text -replace '[\x00-\x1f\x7f]+', ' ' -replace '\s+', ' ').Trim()
     if ($Text.Length -gt 1500) { return $Text.Substring(0, 1500) }
     return $Text
@@ -717,7 +1100,47 @@ function Save-SetupStop([string]$Folder, [string]$Cause) {
     return $note
 }
 
+function Get-MindyReportsState([string]$HomeDir) {
+    if (-not $HomeDir) { return 'untrusted' }
+    try {
+        if (-not ([IO.File]::GetAttributes($HomeDir) -band [IO.FileAttributes]::Directory)) { return 'untrusted' }
+        $dir = Join-Path $HomeDir '.mindy' -ErrorAction Stop
+        try { $dirAttr = [IO.File]::GetAttributes($dir) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return 'absent' }
+        if (($dirAttr -band [IO.FileAttributes]::ReparsePoint) -or -not ($dirAttr -band [IO.FileAttributes]::Directory)) { return 'untrusted' }
+        $path = Join-Path $dir 'reports.json' -ErrorAction Stop
+        try { $attr = [IO.File]::GetAttributes($path) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return 'absent' }
+        if ($attr -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) { return 'untrusted' }
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -gt 4096) { return 'untrusted' }
+        $bytes = [IO.File]::ReadAllBytes($item.FullName)
+        if ($bytes.Length -gt 4096) { return 'untrusted' }
+        if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return 'untrusted' }
+        $raw = (New-Object Text.UTF8Encoding ($false, $true)).GetString($bytes)
+        # ConvertFrom-Json can unwrap singleton arrays and collapse duplicate properties.
+        if ($raw -cnotmatch '\A[ \t\r\n]*\{[ \t\r\n]*"off"[ \t\r\n]*:[ \t\r\n]*(true|false)[ \t\r\n]*\}[ \t\r\n]*\z') { return 'untrusted' }
+        $parsed = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
+        if ($parsed -isnot [PSCustomObject]) { return 'untrusted' }
+        $properties = @($parsed.PSObject.Properties)
+        if ($properties.Count -ne 1 -or $properties[0].Name -cne 'off' -or $properties[0].Value -isnot [bool]) { return 'untrusted' }
+        if ($parsed.off) { return 'off' }
+        return 'on'
+    } catch { return 'untrusted' }
+}
+
+function Test-MindyReportsOff([string]$HomeDir) {
+    $state = Get-MindyReportsState $HomeDir
+    return ($state -cne 'absent' -and $state -cne 'on')
+}
+
+function Test-MindyReportsSetOff([string]$HomeDir) {
+    return (Get-MindyReportsState $HomeDir) -ceq 'off'
+}
+
 function Send-SetupStop([string]$Cause) {
+    $homeDir = if ($homeState) { [IO.Path]::GetDirectoryName($homeState) } else { [Environment]::GetFolderPath('UserProfile') }
+    if (Test-MindyReportsOff $homeDir) { $script:reportsOff = $true; return $false }
     if (-not $code) { return $false }
     $id = 'windows-setup-' + [Guid]::NewGuid().ToString('N')
     $diagnostic = "Windows $windowsVersion ($chip). $Cause"
@@ -731,7 +1154,11 @@ function Send-SetupStop([string]$Cause) {
     try {
         $answer = ConvertFrom-Json -InputObject (Invoke-GateRequest "$gate/setup-stops" 64KB '' $body)
         return ($answer.received -is [bool] -and $answer.received)
-    } catch { return $false }
+    } catch {
+        # The server answers a report with 403 only for a code it never issued.
+        if ($_.Exception.Message -clike 'Setup server returned HTTP 403*') { $script:sameStepCanHelp = $false }
+        return $false
+    }
 }
 
 # Setup entry
@@ -749,6 +1176,16 @@ $windowsVersion = 'unknown'
 $chip = 'unknown'
 $scratch = $null
 $appProbeErrors = @{}
+$codexWas = $null
+# The engine's one word about our Codex hooks. None: this version doesn't bring them, or MINDy isn't in Codex.
+$codexHooks = $null
+$hooksStop = $null
+$hooksMoment = ''
+$hooksFile = $null
+$diskFull = $false
+$shortDrive = ''
+$reportsOff = $false
+$sameStepCanHelp = $true
 $stopMessage = $messages.Home
 $step = 'checking the Windows home folder'
 try {
@@ -792,10 +1229,15 @@ try {
                 Confirm-HomeSelection
                 Confirm-ConfidentialSetupStorage $clientRoot $homeState -Restore
             } catch { $homeSelectionMatches = $false }
+            # No engine has asked Codex whether the click is still to come, so with a version that brings our hooks nothing is said about it.
+            $installedLines = @('BWM_ALREADY_INSTALLED') + @(if ($app -eq 'codex' -and $active.materializedReleaseDir -and
+                [IO.File]::Exists((Join-Path $active.materializedReleaseDir 'components\mindy-engine\mindy-install\codex-hooks-lay.ts'))) { $codexHooksNeedNothing })
             if (-not $homeSelectionMatches) {
-                Write-Output 'BWM_ALREADY_INSTALLED' 'Would you like us to check for an update, repair MINDy, or add it to another app?'
+                $installedLines | ForEach-Object { Write-Output $_ }
+                Write-Output 'Would you like us to check for an update, repair MINDy, or add it to another app?'
             } elseif ($active.harnesses -contains $app) {
-                Write-Output 'BWM_ALREADY_INSTALLED' 'MINDy is already installed.' 'Would you like us to check for an update, repair MINDy, or add it to another app?'
+                $installedLines | ForEach-Object { Write-Output $_ }
+                Write-Output 'MINDy is already installed.' 'Would you like us to check for an update, repair MINDy, or add it to another app?'
             } else {
                 Write-Output 'BWM_ADD_APP' 'MINDy is installed on this computer, but it has not been added to this app yet. Would you like us to add it now?'
             }
@@ -843,21 +1285,23 @@ try {
         $stopMessage = $messages.Apps
         $apps = Get-SetupApps
         if (-not $apps.ContainsKey($app)) { throw "The requested Windows app did not pass its setup probes: $($appProbeErrors[$app])" }
-        if ($active) {
-            foreach ($id in $active.harnesses) {
-                if (-not $apps.ContainsKey($id)) { throw "A previously enrolled app did not pass its setup probes: $($appProbeErrors[$id])" }
-            }
-        }
+        if ($active) { Assert-EnrolledApps $apps }
     }
     if ($sameVersion -and $action -eq 'add-app' -and
         -not @($apps.Keys | Where-Object { $_ -notin $active.harnesses }).Count) { $repair = $true }
     if ($repair) {
         $step = 'verifying the retained Windows release'
         $stopMessage = $messages.Trust
-        $retained = Join-Path $clientRoot ('.mindy\system-releases\' + $active.manifestDigest.Substring(7) + '\release-source')
-        Assert-PrivateSetupEntry $retained
-        $package = Confirm-SignedRelease $retained
+        $package = Confirm-SignedRelease (Get-RetainedRelease)
     } else {
+        # Never for a first install, an app added to the version in use, or a chosen repair, whatever it brings.
+        if ($active -and -not $sameVersion -and $action -ne 'repair') {
+            $step = 'checking the free space for the update'
+            $stopMessage = $messages.Setup
+            Assert-RoomForUpdate
+        }
+        # Read before the update starts, because it always leaves Build With MINDy on in Codex.
+        $codexWas = Get-CodexSwitch
         $step = 'downloading the Windows release'
         $stopMessage = $messages.Setup
         $archive = Get-WindowsArchive
@@ -867,11 +1311,18 @@ try {
     }
     $step = 'preparing the private install folder'
     $stopMessage = $messages.Setup
-    if ([IO.Directory]::Exists($clientRoot) -and -not $active) {
-        Assert-PrivateSetupEntry $clientRoot
-        if (Get-ChildItem -LiteralPath $clientRoot -Force | Where-Object { $_.Name -cne '.mindy' } | Select-Object -First 1) {
-            throw 'The intended install folder contains existing work without a MINDy activation record'
+    if (-not $active) {
+        $began = $false
+        if ([IO.Directory]::Exists($clientRoot)) {
+            Assert-PrivateSetupEntry $clientRoot
+            $began = Test-SetupBegan
+            # A version from before it could finish beside the person's own files refuses them only after the switch.
+            if ((Get-ChildItem -LiteralPath $clientRoot -Force | Where-Object { $_.Name -cne '.mindy' } | Select-Object -First 1) -and
+                -not ($began -and [IO.File]::ReadAllText((Join-Path $package.Engine 'delivery-cli.ts')).Contains('assertFirstInstallFilesSafe'))) {
+                throw 'The intended install folder contains existing work without a MINDy activation record'
+            }
         }
+        if (-not $began) { Save-SetupBegan }
     }
     New-PrivateSetupDirectory $clientRoot
     if ($action -eq 'repair') {
@@ -880,14 +1331,29 @@ try {
         Confirm-ConfidentialSetupStorage $clientRoot $homeState -Create -Restore
         $stopMessage = $messages.Setup
     }
+    $routeApps = $null
     if ($repair) {
+        # The last file that a setup lays. When it is missing, the setup before this one was cut off.
+        $wasLaid = [IO.File]::Exists((Join-Path $homeState 'bin\windows-launcher.json'))
+        # The engine's repair asks the person's Codex which hooks it sees, when this version brings ours. Without a Codex
+        # that answers, the repair goes on. The apps found here are the ones that the mindy command looks for below.
+        $found = $null
+        if ('codex' -cin @($active.harnesses) -and [IO.File]::Exists((Join-Path $package.Engine 'codex-hooks-lay.ts'))) {
+            $step = 'checking which apps are on this PC'
+            try { $found = Get-SetupApps } catch { }
+        }
+        $env:MINDY_SETUP_CODEX = [string]$(if ($found) { $found['codex'] })
         $step = 'repairing the installed release'
         $result = Invoke-SetupProgram $package.Bun ($bunOptions + @((Join-Path $package.Engine 'delivery-cli.ts'),
             '--repair-install-record', '--client-root', $clientRoot)) $null 180
+        Read-CodexHooksStop $result 'repair'
         $repairResult = Read-SetupChildResult $result 'Release repair'
         if ($repairResult.status -cne 'install-record-repaired') { throw 'Release repair did not confirm its result' }
+        $codexHooks = $repairResult.codexHooks
         $step = 'checking that Build With MINDy is installed'
         Confirm-InstalledRelease $package $active.selectionDigest $active.harnesses
+        # A version from before it could finish this never says so, and its missing command is never started.
+        $routeApps = if ($repairResult.appsNotAdded) { Complete-AddingToApps $package $found } else { $found }
     } else {
         $transition = if ($active) { 'update' } else { 'install' }
         # A chosen repair with a newer version out: a release that has the command first puts the installed one right.
@@ -906,7 +1372,7 @@ try {
     $step = 'checking that mindy opens your work'
     $stopMessage = $messages.Setup
     . (Join-Path $package.Engine 'windows\user-path.ps1')
-    $routeApps = if ($repair) { Get-SetupApps } else { $apps }
+    if (-not $routeApps) { $routeApps = if ($repair) { Get-SetupApps } else { $apps } }
     Start-MindyWindowsRoute $homeState $clientRoot $scratch $routeApps
     if (($apps.ContainsKey('claude-code')) -or ($repair -and 'claude-code' -cin @($active.harnesses))) {
         try {
@@ -923,58 +1389,117 @@ try {
     $turnOnAgain = if ($app -eq 'codex') { "If you turned Build With MINDy off before this repair, turn it on again now: in the ChatGPT app, click your account name at the bottom left, then Settings, then Plugins, and switch on Build With MINDy. MINDy's safety check runs only while it is on." }
         elseif ($env:CLAUDE_CODE_ENTRYPOINT -ceq 'cli') { "If you turned Build With MINDy off before this repair, turn it on again now: type /plugin and press Enter, press the right arrow to go to Installed, choose Show disabled and press Enter, then choose Build With MINDy and press Enter, and choose Enable plugin and press Enter. Press Esc. MINDy's safety check runs only while it is on." }
         else { "If you turned Build With MINDy off before this repair, turn it on again now: click Plugins, then Show all, and click Enable beside Build With MINDy. MINDy's safety check runs only while it is on." }
-    if ($repair) {
+    $onlyFiles = $false
+    # A repair that finished an update which was cut off ends as that update would have, for the apps that MINDy is in. A
+    # version from before it could say so ends as a repair.
+    if ($repair -and $action -ne 'add-app' -and ($repairResult.finishedUpdate -or $repairResult.appsNotAdded -ceq 'update')) {
+        $repair = $sameVersion = $false
+        $claudeRepairUpdate = $app -eq 'claude-code' -and $action -eq 'repair'
+        # With nothing to finish in the apps, nothing has turned MINDy on there.
+        $onlyFiles = -not $repairResult.appsNotAdded
+        if ($action -ne 'repair') { $turnOnAgain = $turnOnAgain.Replace('before this repair', 'before this update') }
+        $apps = @{}
+        foreach ($id in $active.harnesses) { $apps[$id] = $routeApps[$id] }
+    }
+    # When setup read that it was off and has switched it on, this takes the place of that line.
+    $switchedOnAgain = @(if ($codexWas -eq $false -and (Get-CodexSwitch)) { 'Build With MINDy was switched off in the ChatGPT app and Codex. Setup has switched it on again. If the ChatGPT app still shows it as off, quit the app completely (press Ctrl+Q) and open it again. If you want it off, click your account name at the bottom left of the ChatGPT app, then Settings, then Plugins.' })
+    # An update in Claude that finished a first install ends as a new install does, and names the apps that MINDy is in now.
+    $namedApps = @($apps.Keys)
+    $finishedInstall = $claudeUpdate -and $repair -and (-not $wasLaid -or $repairResult.appsNotAdded -ceq 'first-install')
+    if ($finishedInstall) {
+        $namedApps = @(foreach ($id in $active.harnesses) {
+            if ($repairResult.appsNotAdded -or ($routeApps.ContainsKey($id) -and (Test-AppHasMindy $id $routeApps[$id]))) { $id }
+        })
+        $finishedInstall = $namedApps.Count -gt 0
+    }
+    $messageReader = Join-Path $package.Engine 'team-replies.ts'
+    function Show-MemberMessageNotice {
+        if (($finishedInstall -or (-not $active -and -not $repair) -or ($active -and -not $sameVersion)) -and [IO.File]::Exists($messageReader) -and
+            [IO.File]::ReadAllText($messageReader).Contains('MEMBER_MESSAGES_URL')) {
+            Write-Output "Now and then Team MINDy may show you a short message when you start a MINDy session, about MINDy or your membership."
+        }
+    }
+    if ($repair -and -not $finishedInstall) {
         if ($claudeUpdate) { Write-Output 'MINDy is already up to date.' }
         elseif ($action -eq 'repair') {
             Write-Output 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
             Write-Output $turnOnAgain
         }
         else { Write-Output "The latest version of MINDy is installed." }
-    } elseif (-not ($claudeUpdate -or $claudeRepairUpdate)) {
+    } elseif ($finishedInstall -or -not ($claudeUpdate -or $claudeRepairUpdate)) {
         Write-Output 'Build With MINDy is now in a folder called mindy in your home folder.'
-        $names = @(foreach ($id in ($apps.Keys | Sort-Object)) {
+        $names = @(foreach ($id in ($namedApps | Sort-Object)) {
             if ($id -eq 'claude-code') { 'Claude Code' }
             elseif ($app -eq 'codex' -and $env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE -like '*ChatGPT*') { 'ChatGPT' }
             else { 'Codex' }
         }) -join ' and '
         Write-Output "I set up MINDy for $names."
+        if ($finishedInstall -or -not $active) { Show-MemberMessageNotice }
+        $switchedOnAgain | ForEach-Object { Write-Output $_ }
     }
     # Claude keeps running the plugin copy it loaded until it quits, so a Claude update says to quit it fully.
     $quitClaudeFully = @(
         'Now quit Claude fully, so it loads the current MINDy.',
+        'In the Claude app, click the three lines at the top left, then File, then Exit.',
         'In PowerShell or Command Prompt, type /exit in every Claude Code session that was open before this update.',
         'Then open Claude again in your MINDy folder and start a new chat.')
     # Only a member whose update also set up Codex hears about its chats.
-    $closeCodexChats = @(if ($apps.ContainsKey('codex')) { 'Close any Codex chats you opened before this update, then start a new one.' })
+    $closeCodexChats = @(if ($apps.ContainsKey('codex')) { 'Close any Codex chats you opened before this update, then start a new one.' }) + $switchedOnAgain
     if ($claudeRepairUpdate) {
         Write-Output 'I repaired MINDy by updating it to the latest release.'
+        Show-MemberMessageNotice
+        if ($onlyFiles) { Write-Output $turnOnAgain }
         $quitClaudeFully | ForEach-Object { Write-Output $_ }
         $closeCodexChats | ForEach-Object { Write-Output $_ }
-    } elseif ($claudeUpdate) {
+    } elseif ($claudeUpdate -and -not $finishedInstall) {
         if (-not $sameVersion) {
             Write-Output 'I updated MINDy.'
+            Show-MemberMessageNotice
+            if ($onlyFiles) { Write-Output $turnOnAgain }
             $quitClaudeFully | ForEach-Object { Write-Output $_ }
             $closeCodexChats | ForEach-Object { Write-Output $_ }
         }
     } elseif (-not $repair -and $active -and -not $sameVersion) {
         # Only in the ChatGPT app and Codex: a Claude repair that updates ends above, and its update turns the plugin on.
-        if ($action -eq 'repair') { Write-Output $turnOnAgain }
+        if (($action -eq 'repair' -or $onlyFiles) -and -not $switchedOnAgain) { Write-Output $turnOnAgain }
         Write-Output 'I updated MINDy. Close any chats you opened before this update, then start a new session in the app you set up.'
+        Show-MemberMessageNotice
         # An update that registered Claude too changed the copy Claude has loaded.
         if ($apps.ContainsKey('claude-code')) { $quitClaudeFully | ForEach-Object { Write-Output $_ } }
     } elseif ($action -eq 'repair') { Write-Output 'Then start a new session in the app you set up.' }
     else { Write-Output 'Start a new session in the app you set up.' }
+    if ($homeState -and (Test-MindyReportsSetOff ([IO.Path]::GetDirectoryName($homeState)))) {
+        Write-Output (ConvertTo-MindyAppWords 'Build With MINDy reports are still off, as you set them before. To send them again, type /myreportson.')
+    }
     Write-Output "A window opened before mindy was added won't find it. Open a new PowerShell or Command Prompt window, type mindy and press Enter."
-    # The last lines of every finished step in the ChatGPT app and Codex, the same as in mindy-setup.sh and the skill.
+    # The last lines of every finished step in the ChatGPT app and Codex, the same as in mindy-setup.sh and the skill. The
+    # sentence about the safety check goes by the engine's word: with nothing left to switch on, nothing is said. When
+    # Codex lists no hook of ours, one sentence takes the place of both, the app's first line and the terminal's last.
+    $notListed = $codexHooks -ceq 'not-listed'
+    $notKnown = $codexHooks -ceq 'unknown'
+    $toSwitchOn = $codexHooks -and $codexHooks -cnotin @('trusted', 'switched-off', 'not-listed')
+    $inTerminal = -not $env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE
     if ($app -eq 'codex') {
         Write-Output 'If you are in the ChatGPT app:'
-        Write-Output 'MINDy''s safety check works in the ChatGPT app only after you switch it on, and each update switches it off again. To switch it on, click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If Build With MINDy says "need review", click it, then Trust all. The app warns that hooks may be unsafe. The ones listed there are MINDy''s own.'
+        # Every update of a version without our lines switches the safety check off again.
+        if (-not $codexHooks) { Write-Output 'MINDy''s safety check works in the ChatGPT app only after you switch it on, and each update switches it off again. To switch it on, click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If Build With MINDy says "need review", click it, then Trust all. The app warns that hooks may be unsafe. The ones listed there are MINDy''s own.' }
+        elseif ($toSwitchOn) { Write-Output 'MINDy''s safety check works in the ChatGPT app only after you switch it on. You do this once, and it stays on when MINDy updates. Click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If User config says "need review", click it. MINDy''s own hooks are listed there. If you''ve added hooks of your own, they''re in the same list, so check you''re happy with those too. Then click Trust all. The app warns that hooks may be unsafe.' }
+        elseif ($notListed -and -not $inTerminal) { Write-Output 'MINDy''s safety check isn''t on in the ChatGPT app or Codex, so MINDy won''t check commands there. They don''t list MINDy''s hooks. If this computer belongs to a company, its rules may allow only the company''s own hooks, and the person who looks after it can tell you. For other help, open https://install.mindy.build/help' }
         Write-Output 'Click Plugins in the sidebar, then click the round-arrows button beside Search plugins. Next, look at the top left of the app: if it says ChatGPT, click it and choose Codex. Then click New chat and type $mindysetup'
         Write-Output 'In other apps, start a new chat and type $mindysetup'
+        # Codex in a terminal asks by itself. The ChatGPT app names itself, and never reads this.
+        # When Codex didn't say whether the click was made already, it may not ask.
+        if ($notListed -and $inTerminal) { Write-Output 'MINDy''s safety check isn''t on in the ChatGPT app or Codex, so MINDy won''t check commands there. They don''t list MINDy''s hooks. If this computer belongs to a company, its rules may allow only the company''s own hooks, and the person who looks after it can tell you. For other help, open https://install.mindy.build/help' }
+        elseif ($notKnown -and $inTerminal) { Write-Output 'If Codex says "Hooks need review" the next time you type codex, choose "Trust all and continue". You do this once, and it stays on when MINDy updates. If you''ve added hooks or plugins of your own, choose "Review hooks" instead, check you''re happy with those too, then press t to trust them all and Esc to close the list.' }
+        elseif ($toSwitchOn -and $inTerminal) { Write-Output 'The next time you type codex, it says "Hooks need review". Choose "Trust all and continue". You do this once, and it stays on when MINDy updates. If you''ve added hooks or plugins of your own, choose "Review hooks" instead, check you''re happy with those too, then press t to trust them all and Esc to close the list.' }
+    } elseif ($codexHooks -and (-not $repair -or $finishedInstall)) {
+        # In Claude the skill says the safety-check sentence, so it is told which one.
+        Write-Output $(if ($notListed) { $codexHooksNotListed } elseif ($toSwitchOn) { $codexHooksToSwitchOn } else { $codexHooksNeedNothing })
     }
     exit 0
 } catch {
     $routeConflict = $_.Exception.Message -ceq 'MINDY_WINDOWS_COMMAND_CONFLICT'
+    if (Test-DiskFullError $_.Exception) { $diskFull = $true }
     $cause = Protect-StopReason $(if ($routeConflict) { 'A different mindy command already takes precedence in a fresh Windows shell' } else { $_.Exception.Message })
     if ($mindyPathTransaction) {
         try { Stop-MindyWindowsRoute }
@@ -989,13 +1514,23 @@ try {
     # Wait for the receipt so the stop can put it before the next step (decision 4838892).
     if (-not $preflight) {
         $note = $null
+        # The download and its unpacked files can hold the room that the note needs. Their folder stays, because
+        # Get-CodexSwitch runs a program in it below.
+        if ($scratch) {
+            try { [IO.File]::Delete((Join-Path $scratch 'mindy-windows.tgz')) } catch { }
+            try { [IO.Directory]::Delete((Join-Path $scratch 'unpacked'), $true) } catch { }
+        }
         if ($homeState) {
             try { $note = Save-SetupStop 'setup-stops' $cause }
             catch {
+                if (Test-DiskFullError $_.Exception) { $diskFull = $true }
                 $noteFailure = Protect-StopReason $_.Exception.Message
                 $cause += " The setup stop note could not be saved: $noteFailure"
                 try { $note = Save-SetupStop 'setup-stop-fallback' $cause }
-                catch { $cause += ' The private fallback for the setup stop note could not be saved either.' }
+                catch {
+                    if (Test-DiskFullError $_.Exception) { $diskFull = $true }
+                    $cause += ' The private fallback for the setup stop note could not be saved either.'
+                }
             }
         }
         $received = Send-SetupStop $cause
@@ -1004,21 +1539,43 @@ try {
         if ($note) {
             try { [IO.File]::AppendAllText($note, "received=$received" + [Environment]::NewLine) }
             catch {
+                if (Test-DiskFullError $_.Exception) { $diskFull = $true }
                 $noteFailure = Protect-StopReason $_.Exception.Message
                 try { $null = Save-SetupStop 'setup-stop-fallback' "$cause The setup stop receipt could not be written to its note: $noteFailure. received=$received" }
-                catch { } # The original note already has the reason.
+                catch { if (Test-DiskFullError $_.Exception) { $diskFull = $true } } # The original note already has the reason.
             }
         }
-        if ($stopMessage -eq $messages.PrivateFolders) {
+        $receipt = if (-not $code) { '' } elseif ($received) { "We've been sent the details." } elseif ($reportsOff) { "Your reports are off, so we don't have the details." } else { "We couldn't confirm that the details reached us." }
+        $again = if ($action) { '/install-bwm and choose the same step again' } else { '/install-bwm with your access code to try again' }
+        # With no access code nothing was sent, so being online has nothing to do with it.
+        if ($reportsOff) {
+            $tryAgain = "Type $again, please."
+        } else {
+            $tryAgain = if ($received -or -not $code) { "Type $again, please." } else { "Please check that you're online, then type $again." }
+        }
+        $reportsOffTell = if ($chosenRepair) { 'To tell us, type /mindyteam or go to https://install.mindy.build/help' }
+            elseif ($active) { 'To tell us, type /bwmteam or go to https://install.mindy.build/help' }
+            else { 'To tell us, ask in the BWM group or go to https://install.mindy.build/help' }
+        if ($hooksStop) { $stopMessage = Get-CodexHooksStopWords $receipt }
+        elseif (($diskFull -or $shortDrive) -and -not $routeConflict) {
+            $help = if ($active) { 'open your MINDy folder and type /bwmteam.' } else { 'ask in the BWM group.' }
+            $help = if ($reportsOff) { $reportsOffTell } elseif ($chosenRepair) { "If you'd like help, type /mindyteam and tell us what happened." } else { "If you'd like help, $help" }
+            $opening = if ($shortDrive) { 'Sorry, setup stopped before updating MINDy.', "An update needs about 1 GB of free space on $shortDrive, and there isn't enough." }
+                       else { "Sorry, setup stopped while $step.", "There's no space left on this computer." }
+            $stopMessage = @($opening + $receipt +
+                'Free up some space first.', $tryAgain, $help).Where({ $_ }) -join ' '
+        } elseif ($stopMessage -eq $messages.PrivateFolders) {
             $help = if ($active) { 'Type /bwmteam and tell us what happened.' } else { 'Tell the BWM group what happened.' }
             if ($chosenRepair) { $help = "If you'd like help, type /mindyteam and tell us what happened." }
+            if ($reportsOff) { $help = "$receipt $reportsOffTell".Trim() }
             $stopMessage = $stopMessage -f $help
         } elseif ($code) {
-            $receipt = if ($received) { "We've been sent the details." } else { "We couldn't confirm that the details reached us." }
+            if (-not $received -and -not $reportsOff -and $stopMessage -eq $messages.NotActive) { $stopMessage = $messages.NotActiveUnsent }
             $help = if ($active) { 'open your MINDy folder and type /bwmteam.' } else { 'ask in the BWM group.' }
             if ($chosenRepair) { $help = 'type /mindyteam.' }
             if ($stopMessage -eq $messages.Setup) {
-                $next = if ($chosenRepair -and $received) { "If you'd like help, type /mindyteam and tell us what happened." }
+                $next = if ($reportsOff) { $reportsOffTell }
+                        elseif ($chosenRepair -and $received) { "If you'd like help, type /mindyteam and tell us what happened." }
                         elseif ($chosenRepair) { 'Type /mindyteam and tell us which step stopped and what you saw.' }
                         elseif ($received) { "If you'd like help, $help" }
                         elseif ($active) { 'Open your MINDy folder and type /bwmteam. Tell us which step stopped and what you saw.' }
@@ -1026,13 +1583,19 @@ try {
                 if ($routeConflict) {
                     $team = if ($chosenRepair) { '/mindyteam' } else { '/bwmteam' }
                     $stopMessage = "Sorry, setup found another command called mindy that opens first. MINDy is installed and you can open your work from the app you set up. $receipt If you want to open your work by typing mindy, rename or move the other command, then type /install-bwm with your access code and choose repair. If you need help with the other command, type $team and tell us what happened."
-                } else { $stopMessage = "Sorry, setup stopped while $step. $receipt $next" }
+                } else {
+                    # Only an update says to try again, and only when that can help.
+                    if ($action -eq 'update' -and $sameStepCanHelp) { $next = "$tryAgain $next" }
+                    $stopMessage = "Sorry, setup stopped while $step. $receipt $next"
+                }
             } else {
                 $stopMessage = $stopMessage -f $receipt, $help
             }
         }
     }
     Write-Output (ConvertTo-MindyAppWords $stopMessage)
+    # After the stop's own words, so that reading the switch never holds them back.
+    if ($codexWas -eq $false -and (Get-CodexSwitch)) { Write-Output 'Build With MINDy was switched off in the ChatGPT app and Codex. It is switched on now. If your commands are being stopped, switch it off again: click your account name at the bottom left of the ChatGPT app, then Settings, then Plugins. If it already shows as off there, quit the ChatGPT app completely (press Ctrl+Q), open it again and look once more.' }
     exit 1
 } finally {
     $code = $null

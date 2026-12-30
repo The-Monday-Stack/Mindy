@@ -27,13 +27,16 @@ start_mindy_capital="$(printf '%s' "$start_mindy" | cut -c 1 | tr '[:lower:]' '[
 # Claude Code or when the app is not known. It reads what is said on its input. The stop notes and what
 # goes to Team MINDy keep the words as written. commands-for-the-app.test.ts holds this filter to that file.
 for_the_app() {
-	if [ "$shows_dollar" = true ]; then LC_ALL=C /usr/bin/sed -E -e ':a' -e 's#(^|[^A-Za-z0-9_.~/\:=$-])/(mybackupmap|install-bwm|install-mts|mydiagnose|mylandmark|mindysetup|mybotport|myexplain|myoptions|mysquashy|mindyteam|mybackup|mysearch|chatpath|myjoe90|myskill|bwmteam|myarea|mykeys|myload|mymind|mynext|mysave|my101|myaim|myarc|myend|mymap|my)([^A-Za-z0-9_/\.-]|\.[^A-Za-z0-9_]|\.$|$)#\1$\2\3#' -e 'ta'; else cat; fi
+	if [ "$shows_dollar" = true ]; then LC_ALL=C /usr/bin/sed -E -e ':a' -e 's#(^|[^A-Za-z0-9_.~/\:=$-])/(myreportsoff|mybackupmap|myreportson|install-bwm|install-mts|mydiagnose|mylandmark|mindysetup|mybotport|myexplain|myoptions|mysquashy|mindyteam|mybackup|mysearch|chatpath|myjoe90|myskill|bwmteam|myarea|mykeys|myload|mymind|mynext|mysave|my101|myaim|myarc|myend|mymap|my)([^A-Za-z0-9_/\.-]|\.[^A-Za-z0-9_]|\.$|$)#\1$\2\3#' -e 'ta'; else cat; fi
 }
 
 # A stop message confirms receipt only when the server says it received the report (decision 4838892).
 details_received="We've been sent the details."
 details_unconfirmed='We couldn’t receive the details.'
+details_reports_off="Your reports are off, so we don't have the details."
 fresh_setup_help="If you'd like help, ask in the BWM group."
+reports_off_fresh_help="To tell us, ask in the BWM group or go to https://install.mindy.build/help"
+reports_off_installed_help="To tell us, type /bwmteam or go to https://install.mindy.build/help"
 no_code_message="This needs your MINDy access code, which came in the message with your install steps. $start_mindy_capital, a space and your code, all on one line."
 not_issued_message="Sorry, setup couldn’t use that code. It looks like a MINDy TimeSaver code, and the two products use different codes. Nothing was installed. $start_mindy_capital with your Build With MINDy access code, please."
 temporary_file_opening='Sorry, setup couldn’t make a temporary file on your Mac, so this run stopped before installing Build With MINDy.'
@@ -52,6 +55,9 @@ unreachable_message="Sorry, setup couldn’t reach MINDy’s setup server, so we
 not_active_unsent_message="Sorry, this access code is no longer active, so setup couldn’t install Build With MINDy. We couldn’t receive the details. Please message the BWM group and tell us what happened."
 different_code_unsent_message="Sorry, this computer already has a different MINDy access code saved. MINDy uses one code per computer. We couldn’t receive the details. $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
 unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
+not_active_reports_off_message="Sorry, this access code is no longer active, so setup couldn’t install Build With MINDy. $details_reports_off If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group and let us know."
+different_code_reports_off_message="Sorry, this computer already has a different MINDy access code saved. MINDy uses one code per computer. $details_reports_off $start_mindy_capital with the earlier code, please. If you can’t find it, message the BWM group for help."
+unsigned_reports_off_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. $details_reports_off Please check that you’re on your usual internet connection, then $start_mindy with your access code again."
 # Any other stop is setup's own sentence for the step, "Setup stopped while <step>.", then at most one
 # line for a cause the member can fix, then one of these two endings. A tool's or the engine's own
 # words are never shown (decision 2245384): they go only to the private stop note and the stop report.
@@ -63,6 +69,11 @@ interrupted_message="Sorry, setup was interrupted. $start_mindy_capital with you
 no_space_line="There's no space left on this computer."
 no_space_next='Free up some space first.'
 no_internet_line="This computer isn't connected to the internet right now."
+# An update that has too little room stops before it starts (stop_when_short_of_room below).
+update_room_line="An update needs about 1 GB of free space on this computer, and there isn't enough."
+same_step_sent_ending="$start_mindy_capital and choose the same step again, please."
+same_step_not_taken_ending="Please check that you’re online, then $start_mindy and choose the same step again."
+installed_help="If you'd like help, open your MINDy folder and type /bwmteam."
 
 memory_first_message='Install MINDy TimeSaver first. Add MINDy TimeSaver where you add plugins, and type /install-mts. When it has finished, type /install-bwm with your Build With MINDy code again.'
 chat_unreadable_message='Sorry, we couldn’t read your code from this chat. Please start a new chat and type /install-bwm with your code there.'
@@ -95,6 +106,12 @@ case "$(uname -s)" in
   ;;
 esac
 
+# Three lines for the /install-bwm skill alone, which can't see the engine's word about our Codex hooks. It goes by them
+# for the safety-check sentence and never relays them. A test holds them the same in the skill and on a PC.
+codex_hooks_to_switch_on="MINDy's hooks are in place for Codex."
+codex_hooks_need_nothing="MINDy's hooks for Codex need nothing from you."
+codex_hooks_not_listed="MINDy has looked for its hooks in Codex."
+
 # Keep the no-write checks here too for direct calls. The skill performs its own ordinary reads first.
 setup_app=claude-code
 if [ -z "${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${CLAUDE_SESSION_ID:-}" ] && [ -n "${CODEX_THREAD_ID:-}${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}${CODEX_CLI_PATH:-}" ]; then setup_app=codex; fi
@@ -121,6 +138,8 @@ if [ -n "${HOME:-}" ]; then
   if [ -n "$installed_version" ] && [ -z "$chosen_action" ]; then
    recorded_apps=$(/usr/bin/plutil -extract harnesses json -o - "$active" 2>/dev/null) || recorded_apps=
    if [ -z "$recorded_apps" ] || [ "$(/usr/bin/plutil -extract harnesses raw -o - "$active" 2>/dev/null)" = 0 ] || printf '%s' "$recorded_apps" | grep -q "\"$setup_app\""; then
+    # No engine has asked Codex whether the click is still to come, so with a version that brings our hooks nothing is said about it.
+    if [ "$setup_app" = codex ] && [ -f "$(/usr/bin/plutil -extract materializedReleaseDir raw -o - "$active" 2>/dev/null)/components/mindy-engine/mindy-install/codex-hooks-lay.ts" ]; then printf '%s\n' "$codex_hooks_need_nothing"; fi
     printf '%s\n' 'MINDy is already installed.'; exit 0
    fi
   fi
@@ -386,8 +405,10 @@ read_setup_code() {
   too_many_message="Sorry, MINDy’s setup server is pausing requests from this connection after too many attempts in one minute. Please wait a minute, then $start_mindy and choose the same step again."
   unreachable_message="Sorry, setup couldn’t reach MINDy’s setup server, so we couldn’t receive the details. Please check that you’re online, then $start_mindy and choose the same step again."
   unsigned_unsent_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. We couldn’t receive the details. Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
-  details_sent_ending="$start_mindy_capital and choose the same step again, please."
-  details_not_taken_ending="Please check that you’re online, then $start_mindy and choose the same step again."
+  not_active_reports_off_message="Sorry, the saved access code is no longer active, so setup couldn’t install Build With MINDy. $details_reports_off If you have a newer code, please $start_mindy with it. Otherwise, message the BWM group for help."
+  unsigned_reports_off_message="Sorry, setup stopped before installing anything because it couldn’t verify the signature on this MINDy release. $details_reports_off Please check that you’re on your usual internet connection, then $start_mindy and choose the same step again."
+  details_sent_ending=$same_step_sent_ending
+  details_not_taken_ending=$same_step_not_taken_ending
   interrupted_message="Sorry, setup was interrupted. $start_mindy_capital and choose the same step again, please."
  fi
 }
@@ -505,6 +526,8 @@ reason_of() {
 said_by() {
 	reason_said_by=$1
 	reason_said=$(first_meaningful <"$2" 2>/dev/null) || reason_said=
+	reason_diagnostic=
+	if [ "$1" = engine ]; then reason_diagnostic=$(sed -n '/^{"diagnostic":"/{p;q;}' "$2" 2>/dev/null) || reason_diagnostic=; fi
 }
 
 plugin_root="$(dirname "$0")/.."
@@ -522,6 +545,14 @@ step='starting setup'
 stop_message=
 install_engine_finished=false
 filesystem_stop=false
+# Why the engine stopped at our Codex hooks: FILE_UNREADABLE or FILE_NOT_WRITTEN with the person's hooks.json, or NOT_LISTED.
+hooks_stop=
+hooks_file=
+# The engine's repair of the installed version was running: everything but the hooks is repaired when it stops at them.
+hooks_after_repair=false
+# The engine's one word about our Codex hooks. Empty: this version doesn't bring them.
+codex_hooks=
+short_of_room=
 stop_reason=
 stop_reason_limit=2000
 # Who said the stop's reason, when it is a command's own error rather than setup's own words or a
@@ -531,6 +562,8 @@ stop_reason_limit=2000
 # (full_disk_said).
 reason_said_by=
 reason_said=
+# The engine's second line, with the causes behind its first one (said_by).
+reason_diagnostic=
 stop_status=
 stop_file=
 stop_stamp=
@@ -561,6 +594,9 @@ app_stop_next=
 app_stop_said=false
 probe_pid=
 watchdog_pid=
+probe_seconds=10
+# What codex_switch said before the update: empty until it is read, and when it can't be read.
+codex_was=
 # The gate's own sentences (build-machine-stack src/mindy-gate-rules.js), matched exactly and never
 # relayed: the earlier words, and the words the gate uses since it took the decided wording. The
 # Old gate replies are compared only. The client shows its own setup sentences.
@@ -569,6 +605,9 @@ gate_not_active_sentence='This code is no longer active. Ask Mike.'
 gate_too_many_sentence='Too many requests. Wait a minute and try again.'
 gate_not_issued_sentence_now="This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then type /install-bwm with it."
 gate_not_issued_sentence_mindy="This is not a MINDy access code, so setup can't use it. Copy the code again in full from the message it came in, then type /install-bwm with it."
+# What the server sends today (its commit 87c878c). The engine never passes these two on: it puts its own words in their place.
+gate_not_issued_sentence_live="This is not a MINDY access code, so setup can't use it. Copy the code again in full from the message it came in, then type /mindy with it."
+gate_too_many_sentence_live="Too many tries from this internet connection in the last minute, so MINDY's download server is pausing for a moment. Wait a minute, then type /mindy with your access code again."
 engine_not_issued_sentence="This is not a MINDy access code, so setup can't use it. Copy the code again in full from the message it came in, then $start_mindy with it."
 gate_not_active_sentence_now="This MINDY access code is no longer active, so it can't download MINDY."
 gate_not_active_sentence_mindy="This MINDy access code is no longer active, so it can't download MINDy."
@@ -582,9 +621,9 @@ engine_different_code_sentence_before='This machine already has a different code
 
 # Whether the text is one of the gate's sentences, in its earlier or its current words.
 # is_gate_not_issued <text>, is_gate_not_active <text>, is_gate_too_many <text>
-is_gate_not_issued() { [ "$1" = "$gate_not_issued_sentence" ] || [ "$1" = "$gate_not_issued_sentence_now" ] || [ "$1" = "$gate_not_issued_sentence_mindy" ]; }
+is_gate_not_issued() { [ "$1" = "$gate_not_issued_sentence" ] || [ "$1" = "$gate_not_issued_sentence_now" ] || [ "$1" = "$gate_not_issued_sentence_mindy" ] || [ "$1" = "$gate_not_issued_sentence_live" ]; }
 is_gate_not_active() { [ "$1" = "$gate_not_active_sentence" ] || [ "$1" = "$gate_not_active_sentence_now" ] || [ "$1" = "$gate_not_active_sentence_mindy" ]; }
-is_gate_too_many() { [ "$1" = "$gate_too_many_sentence" ] || [ "$1" = "$gate_too_many_sentence_now" ] || [ "$1" = "$gate_too_many_sentence_mindy" ]; }
+is_gate_too_many() { [ "$1" = "$gate_too_many_sentence" ] || [ "$1" = "$gate_too_many_sentence_now" ] || [ "$1" = "$gate_too_many_sentence_mindy" ] || [ "$1" = "$gate_too_many_sentence_live" ]; }
 
 # Each step names itself before it starts, and its own error output goes to step.err, so an
 # unexpected exit under set -eu can say which step stopped and what the failed command said.
@@ -721,7 +760,14 @@ plain_text() {
 # and its signature half removed, the member's home folder path replaced with ~, and their names
 # removed.
 for_sending() {
-	plain_text | without_invisible | redact | set_home_aside '~' | without_names
+	plain_text | without_invisible | redact | without_hooks_file | set_home_aside '~' | without_names
+}
+
+# The engine names the person's hooks.json for setup's own words. Its path doesn't leave this Mac, and nor does the rest
+# of it that the engine's other lines can keep after an apostrophe in a folder's name.
+without_hooks_file() {
+	LC_ALL=C /usr/bin/sed -E -e '/MINDY_CODEX_HOOKS_FILE_/s/"hooksFile":"([^"\\]|\\.)*"/"hooksFile":"[path]"/' \
+		-e "/The hooks file of the ChatGPT app and Codex can't be /s/('outside-MINDY'|\\[path\\])([^\"\\\\]|\\\\.)*/\\1/g"
 }
 
 # The private note counts characters. The report counts bytes. Keep UTF-8 characters whole in both.
@@ -837,7 +883,39 @@ stop_time() {
 #   3 the code is not a MINDY access code: it has no membership number to send, or the route answered
 #     403, which it gives only for a code it never issued, whatever the words of its refusal
 # Whatever it returns, send_outcome says what came of it, for the note.
+mindy_reports_match() (
+ [ -n "$1" ] || return 1
+ dir="$1/.mindy"
+ file="$dir/reports.json"
+ [ ! -L "$dir" ] && [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ] || return 1
+ [ ! -L "$file" ] && [ -f "$file" ] && [ -r "$file" ] || return 1
+ uid=$(/usr/bin/id -u) || return 1
+ info=$(/usr/bin/stat -f '%l %u %Op %z' "$file") || return 1
+ case "$info" in "1 $uid "*00" "*) ;; *) return 1 ;; esac
+ [ "${info##* }" -le 4096 ] || return 1
+ # Flatten JSON whitespace, keeping token boundaries. A NUL dropped by the
+ # shell or a short read must never turn a damaged setting into permission.
+ value=$(LC_ALL=C /usr/bin/tr '\t\r\n' '   ' 2>/dev/null <"$file") || return 1
+ [ "$(printf '%s' "$value" | /usr/bin/wc -c)" -eq "${info##* }" ] || return 1
+ printf '%s\n' "$value" | /usr/bin/grep -Eq '^ *\{ *"off" *: *(true|false) *\} *$' || return 1
+ [ "$(printf '%s' "$value" | /usr/bin/tr -d ' ')" = "$2" ]
+)
+mindy_reports_off() (
+ h=${1:-${home:-}}
+ dir="$h/.mindy"
+ file="$dir/reports.json"
+ if [ -d "$h" ] && [ -r "$h" ] && [ -x "$h" ] && [ ! -L "$dir" ]; then
+  [ -e "$dir" ] || return 1
+  if [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ] && [ ! -L "$file" ] && [ ! -e "$file" ]; then return 1; fi
+ fi
+ if mindy_reports_match "$h" '{"off":false}'; then return 1; fi
+ return 0
+)
+mindy_reports_set_off() {
+ mindy_reports_match "${1:-${home:-}}" '{"off":true}'
+}
 send_stop_report() {
+	if mindy_reports_off "$home"; then send_outcome='no, reports are off'; return 4; fi
 	send_exit=
 	membership_number=${code%.*}
 	case "$membership_number" in
@@ -900,7 +978,9 @@ send_stop_report() {
 #   private file, when the Keychain did not take the code, where the engine's fixed words name the
 #   file or folder in the member's own home folder that could not be written or made. Bun, when
 #   the engine stops without that line, starts with the system's code and words and puts any path last
-#   ("ENOSPC: no space left on device, open '<path>'").
+#   ("ENOSPC: no space left on device, open '<path>'"). The engine's second line, its diagnostic, has
+#   "[path]" where a path was, but part of a name with a quote mark or a colon can stay after it. So
+#   the system's code and words are read there only before the first "[path]".
 # Words anywhere else, such as inside a path or a file name, or the bare code ENOSPC, are never read.
 # full_disk_said <tool|engine> <line>
 full_disk_said() {
@@ -909,6 +989,7 @@ full_disk_said() {
 		engine)
 			case "$2" in
 				'ENOSPC: no space left on device, '*|'{"code":"ENOSPC",'*|'{"code":"MINDY_HOME_RUNTIME_LAY_FAILED","message":"ENOSPC: no space left on device, '*) return 0 ;;
+				'{"diagnostic":"'*) case "${2%%'[path]'*}" in *'ENOSPC: no space left on device, '*) return 0 ;; esac ;;
 				'{"case":"setup-record-not-written","code":"CREDENTIAL_PLACEMENT_FAILED","detail":"the verifier record could not be written: ENOSPC: no space left on device, '*) return 0 ;;
 				'{"case":"setup-record-not-written","code":"CREDENTIAL_PLACEMENT_FAILED","detail":"the verifier record'"'"'s harnesses could not be replaced: ENOSPC: no space left on device, '*) return 0 ;;
 				'{"case":"keychain-out-of-reach-and-file-not-written","code":"CREDENTIAL_PLACEMENT_FAILED","detail":"the Keychain did not take the code ('*)
@@ -954,14 +1035,14 @@ offline_here() {
 # and only for certain; anything else adds no line and nothing raw is shown. Neither is ever read from
 # text that can hold a path or a file name.
 # - No space: the stop's reason is a command's own error, and the command said the disk is full, in the
-#   place it puts its error (full_disk_said); or the stop note could not be kept because the disk is
+#   place it puts its error (full_disk_said), or the engine said it in its second line; or the stop note could not be kept because the disk is
 #   full, as mkdir or the shell said it. A reason in setup's own words or from a server's answer is not
 #   a command's error, so it never gives this line.
 # - No internet: the details could not reach us either (send_stop_report returned 2), and this computer
 #   has no network route at all (offline_here). What any step or tool said is not read for this.
 # fixable_line <what send_stop_report returned>
 fixable_line() {
-	if { [ -n "$reason_said_by" ] && full_disk_said "$reason_said_by" "$reason_said"; } || full_disk_said tool "$keep_failure"; then
+	if { [ -n "$reason_said_by" ] && full_disk_said "$reason_said_by" "$reason_said"; } || full_disk_said engine "$reason_diagnostic" || full_disk_said tool "$keep_failure"; then
 		printf '%s\n' "$no_space_line"
 		return 0
 	fi
@@ -974,11 +1055,12 @@ fixable_line() {
 stopped_line() {
 	fixable=$(fixable_line "$1")
 	fix_next=
-	if [ "$fixable" = "$no_space_line" ]; then fix_next=$no_space_next; fi
 	case "$step" in
 		'finding your home folder') opening="Sorry, setup couldn't find your home folder, so it stopped before installing anything." ;;
 		*) opening="Sorry, setup stopped while $step." ;;
 	esac
+	if [ -n "$short_of_room" ]; then opening='Sorry, setup stopped before updating MINDy.'; fixable=$update_room_line; fi
+	case "$fixable" in "$no_space_line"|"$update_room_line") fix_next=$no_space_next ;; esac
 	printf '%s\n' "$opening${fixable:+ $fixable} $receipt_line${fix_next:+ $fix_next} $2${help_line:+ $help_line}"
 }
 
@@ -993,12 +1075,57 @@ disk_stop_line() {
 	elif [ "$1" = 0 ]; then
 		disk_fresh_sent_sentence="Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. $details_received We will message you. $fresh_setup_help"
 		printf '%s\n' "$disk_fresh_sent_sentence"
+	elif [ "$1" = 4 ] && [ -n "$active_version" ]; then
+		printf '%s\n' "Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. You can keep using your current Build With MINDy installation. $details_reports_off Type /bwmteam in a new chat or go to https://install.mindy.build/help and tell us setup stopped at the disk check. Sorry this has left you with more to do."
+	elif [ "$1" = 4 ]; then
+		disk_fresh_reports_off_sentence="Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. $details_reports_off Ask in the BWM group or go to https://install.mindy.build/help and tell us setup stopped at the disk check. Sorry this has left you with more to do."
+		printf '%s\n' "$disk_fresh_reports_off_sentence"
 	elif [ -n "$active_version" ]; then
 		printf '%s\n' "Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. You can keep using your current Build With MINDy installation. We couldn’t receive the details. Please check that you’re online, then type /bwmteam in a new chat and tell us setup stopped at the disk check. Sorry this has left you with more to do."
 	else
 		disk_fresh_unsent_sentence="Sorry, setup stopped because it couldn’t check that Build With MINDy can use this disk. We couldn’t receive the details. Please check that you’re online, then ask in the BWM group and tell us setup stopped at the disk check. Sorry this has left you with more to do."
 		printf '%s\n' "$disk_fresh_unsent_sentence"
 	fi
+}
+
+# The engine's own output can repeat the access code, so only the Mac's own programs read it.
+# Reads from the engine's first line why it stopped at our Codex hooks. Only a chosen update has words for NOT_LISTED.
+read_hooks_stop() {
+	hooks_stop=$(/usr/bin/head -n 1 "$1" | /usr/bin/sed -n 's/^{"code":"MINDY_CODEX_HOOKS_\([A-Z_]*\)",.*/\1/p')
+	case "$hooks_stop" in
+		FILE_UNREADABLE|FILE_NOT_WRITTEN)
+			hooks_file=$(/usr/bin/head -n 1 "$1" | /usr/bin/plutil -extract hooksFile raw -expect string -o - -- -) || hooks_file=
+			[ -n "$hooks_file" ] || hooks_stop= ;;
+		NOT_LISTED) if [ "$action$chosen_action" != updateupdate ] || [ "$hooks_after_repair" = true ]; then hooks_stop=; fi ;;
+		*) hooks_stop= ;;
+	esac
+}
+# The engine put back what it had begun, and only the person can mend their hooks.json. The same words are in
+# mindy-setup-windows.ps1, and for mindy recover in codex-hooks-lay.ts.
+hooks_stop_lines() {
+	if [ "$hooks_stop" = NOT_LISTED ]; then
+		printf '%s\n' "Sorry, the update stopped before it changed anything, and your MINDy still works as it did. MINDy couldn't put its safety check in its new place for the ChatGPT app and Codex. $start_mindy_capital and choose the update again. If it stops here again, open https://install.mindy.build/help"
+		return 0
+	fi
+	hooks_opening='Sorry, setup stopped before it changed anything. The ChatGPT app and Codex keep'
+	hooks_choice='again.'
+	hooks_cannot=', so MINDy can'\''t add its safety check there'
+	if [ "$hooks_after_repair" = true ]; then
+		hooks_opening="MINDy is repaired, but its safety check can't work in the ChatGPT app or Codex yet. They keep"
+		hooks_choice='and choose Repair MINDy again.'
+		hooks_cannot=
+	elif [ "$action" = update ] && [ "$chosen_action" = update ]; then
+		hooks_opening='Sorry, the update stopped before it changed anything, and your MINDy still works as it did. The ChatGPT app and Codex keep'
+		hooks_choice='and choose the update again.'
+	fi
+	if [ "$hooks_stop" = FILE_UNREADABLE ]; then
+		printf '%s\n' "$hooks_opening their hooks in a file called hooks.json, and something in yours can't be read$hooks_cannot. To fix it, start a new chat and paste this:" \
+			"Please find what can't be read in $hooks_file, tell me what it is, and mend it without removing any of my hooks."
+	else
+		printf '%s\n' "$hooks_opening their hooks in a file called hooks.json, and MINDy couldn't add its safety check to yours. Close any program that has $hooks_file open, then $start_mindy $hooks_choice If it stops here again, start a new chat and paste this:" \
+			"Please find out why $hooks_file can't be changed, and tell me. Ask me before you put it right, and don't change what's in it."
+	fi
+	printf '%s\n' "Then $start_mindy $hooks_choice"
 }
 
 write_refused() {
@@ -1058,16 +1185,28 @@ tell() {
 		case "$sent" in
 			0) receipt_line=$details_received ;;
 			1|2) receipt_line=$details_unconfirmed ;;
+			4) receipt_line=$details_reports_off ;;
 		esac
 		help_line=
-		if [ -z "$active_version$installed_version" ]; then
-			help_line=$fresh_setup_help
+		if [ "$sent" = 4 ]; then
+			if [ -z "$active_version$installed_version" ]; then help_line=$reports_off_fresh_help
+			else help_line=$reports_off_installed_help; fi
+		else
+			if [ -z "$active_version$installed_version" ]; then
+				help_line=$fresh_setup_help
+			fi
+			if [ -n "$short_of_room" ]; then help_line=$installed_help; fi
 		fi
 		case "$sent" in
 			0)
 				if [ -n "$stop_message" ]; then said_line=$stop_message
 				else said_line=$(stopped_line 0 "$details_sent_ending"); fi ;;
 			3) said_line=$not_issued_message ;;
+			4)
+				if [ "$stop_message" = "$not_active_message" ]; then said_line=$not_active_reports_off_message
+				elif [ "$stop_message" = "$different_code_message" ]; then said_line=$different_code_reports_off_message
+				elif [ "$stop_message" = "$unsigned_message" ]; then said_line=$unsigned_reports_off_message
+				else said_line=$(stopped_line 4 "$details_sent_ending"); fi ;;
 			*)
 				if [ "$stop_message" = "$not_active_message" ]; then said_line=$not_active_unsent_message
 				elif [ "$stop_message" = "$different_code_message" ]; then said_line=$different_code_unsent_message
@@ -1075,7 +1214,16 @@ tell() {
 				else said_line=$(stopped_line "$sent" "$details_not_taken_ending"); fi ;;
 		esac
 		if [ "$filesystem_stop" = true ] && [ "$sent" != 3 ]; then said_line=$(disk_stop_line "$sent"); fi
-		if [ -n "$app_stop_next" ]; then
+		if [ "$hooks_stop" = NOT_LISTED ]; then
+			# On a line of its own, because these words end with an address.
+			said_line="$(hooks_stop_lines)${receipt_line:+
+$receipt_line}"
+			app_stop_said=true
+		elif [ -n "$hooks_stop" ]; then
+			# Said as it is: a path must reach the person unchanged, whatever its folders are called.
+			said_line="$(hooks_stop_lines)${receipt_line:+ $receipt_line}"
+			app_stop_said=true
+		elif [ -n "$app_stop_next" ]; then
 			said_line="$app_stop_message${receipt_line:+ $receipt_line} $app_stop_next${help_line:+ $help_line}"
 			app_stop_said=true
 		elif [ -n "$app_stop_message" ]; then said_line=$app_stop_message; app_stop_said=true; fi
@@ -1097,6 +1245,12 @@ tell() {
 			[ -z "$send_outcome" ] || printf 'Sent to MINDy: %s\n' "$send_outcome"
 			printf 'Said to the member: %s\n' "$said_line"
 		} | redact >>"$stop_file" 2>/dev/null || :
+	fi
+	# After the stop's own words, so that reading the switch never holds them back.
+	if [ "$codex_was" = false ] && [ "$(codex_switch)" = true ]; then
+		switch_line='Build With MINDy was switched off in the ChatGPT app and Codex. It is switched on now. If your commands are being stopped, switch it off again: click your account name at the bottom left of the ChatGPT app, then Settings, then Plugins. If it already shows as off there, quit the ChatGPT app completely, open it again and look once more.'
+		say "$switch_line" || :
+		[ "$note_kept" = false ] || printf 'Said to the member: %s\n' "$switch_line" >>"$stop_file" 2>/dev/null || :
 	fi
 }
 
@@ -1346,17 +1500,37 @@ if [ -n "$active_version" ]; then
  # unsent causes already tell the member to message us in the group.
  unsigned_unsent_message="$unsigned_unsent_message Open your MINDy folder and type /bwmteam if you need help."
 fi
+ # The engine's repair asks the person's Codex which hooks it sees, when the installed version brings ours. A chosen repair
+ # has looked for no app yet. A stop inside this search ends the search alone, and the repair goes on without Codex.
+ find_codex_for_repair() {
+  [ "$codex_probes" = 'not looked up yet' ] && [ -f "$materialized/components/mindy-engine/mindy-install/codex-hooks-lay.ts" ] || return 0
+  case "$(/usr/bin/plutil -extract harnesses json -o - "$active" 2>/dev/null)" in *'"codex"'*) ;; *) return 0 ;; esac
+  (
+   stop() { exit 1; }
+   find_app_command codex
+   printf '%s\n' "$codex_command" >"$tmp/codex-command.txt"
+  ) || :
+  codex_command=$(cat "$tmp/codex-command.txt" 2>/dev/null) || codex_command=
+ }
  repair_install_record() {
   begin 'setting up MINDy on this computer'
-  MINDY_INSTALLER_REPORTS=1; export MINDY_INSTALLER_REPORTS
+  # Its stop note and report keep the path of the person's hooks.json on this Mac, as the update's do below.
+  MINDY_INSTALLER_REPORTS=1; MINDY_SETUP_KEEPS_HOOKS_FILE=1; export MINDY_INSTALLER_REPORTS MINDY_SETUP_KEEPS_HOOKS_FILE
   # The folder's own signed selection supplies the interpreter and repair command.
   materialized=$(active_materialized_release 2>&1) || stop "$materialized" "$?"
   repair_bun=$(bundled_release_bun "$materialized" 2>&1) || stop "$repair_bun" "$?"
-  if "$repair_bun" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --repair-install-record --client-root "$client_root" >"$tmp/record-repair.out" 2>&1; then :; else
+  find_codex_for_repair
+  if MINDY_SETUP_CODEX="$codex_command" "$repair_bun" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --repair-install-record --client-root "$client_root" >"$tmp/record-repair.out" 2>&1; then :; else
+   hooks_after_repair=true
+   read_hooks_stop "$tmp/record-repair.out"
    said_by engine "$tmp/record-repair.out"
    stop "$(reason_of "$tmp/record-repair.out")"
   fi
+  codex_hooks=$(codex_hooks_word "$tmp/record-repair.out")
  }
+# The engine's word about our Codex hooks, from its receipt or its repair: trusted, not-trusted, switched-off, not-listed or unknown.
+# Nothing from a version that doesn't bring them, or when MINDy isn't in Codex.
+codex_hooks_word() { /usr/bin/sed -n 's/.*"codexHooks":"\([a-z-]*\)".*/\1/p' "$1" | /usr/bin/head -n 1; }
 # Claude keeps running the plugin copy it loaded until it quits, so a member whose copy changed
 # is told to quit Claude fully, not only to start a new chat. $1 is update or repair.
 say_quit_claude_fully() {
@@ -1366,13 +1540,30 @@ say_quit_claude_fully() {
   'Then open Claude again in your MINDy folder and start a new chat.'
 }
 # The last lines of every finished step in the ChatGPT app and Codex. The person must read them, so setup prints them
-# itself. The /install-bwm skill has the same lines for a Codex-marked host, and a test holds them the same.
+# itself. The /install-bwm skill has the same lines for a Codex-marked host, and a test holds them the same. The sentence
+# about the safety check goes by the engine's word: with nothing left to switch on, nothing is said. When Codex lists no
+# hook of ours, one sentence takes the place of both, the app's first line and the terminal's last.
 say_codex_next_lines() {
  if [ "$setup_app" = codex ]; then
-  printf '%s\n' 'If you are in the ChatGPT app:' \
-   "MINDy's safety check works in the ChatGPT app only after you switch it on, and each update switches it off again. To switch it on, click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If Build With MINDy says \"need review\", click it, then Trust all. The app warns that hooks may be unsafe. The ones listed there are MINDy's own." \
-   'Click Plugins in the sidebar, then click the round-arrows button beside Search plugins. Next, look at the top left of the app: if it says ChatGPT, click it and choose Codex. Then click New chat and type $mindysetup' \
+  hooks_not_listed='MINDy'\''s safety check isn'\''t on in the ChatGPT app or Codex, so MINDy won'\''t check commands there. They don'\''t list MINDy'\''s hooks. If this computer belongs to a company, its rules may allow only the company'\''s own hooks, and the person who looks after it can tell you. For other help, open https://install.mindy.build/help'
+  printf '%s\n' 'If you are in the ChatGPT app:'
+  case "$codex_hooks" in
+   # Every update of a version without our lines switches the safety check off again.
+   '') printf '%s\n' "MINDy's safety check works in the ChatGPT app only after you switch it on, and each update switches it off again. To switch it on, click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If Build With MINDy says \"need review\", click it, then Trust all. The app warns that hooks may be unsafe. The ones listed there are MINDy's own." ;;
+   trusted|switched-off) ;;
+   not-listed) [ -z "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" ] || printf '%s\n' "$hooks_not_listed" ;;
+   *) printf '%s\n' "MINDy's safety check works in the ChatGPT app only after you switch it on. You do this once, and it stays on when MINDy updates. Click your account name at the bottom left of the app, then Settings. Type hook in the search box and click Hooks. If User config says \"need review\", click it. MINDy's own hooks are listed there. If you've added hooks of your own, they're in the same list, so check you're happy with those too. Then click Trust all. The app warns that hooks may be unsafe." ;;
+  esac
+  printf '%s\n' 'Click Plugins in the sidebar, then click the round-arrows button beside Search plugins. Next, look at the top left of the app: if it says ChatGPT, click it and choose Codex. Then click New chat and type $mindysetup' \
    'In other apps, start a new chat and type $mindysetup'
+  # Codex in a terminal asks by itself. The ChatGPT app names itself, and never reads this.
+  case "$codex_hooks" in
+   ''|trusted|switched-off) ;;
+   not-listed) [ -n "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" ] || printf '%s\n' "$hooks_not_listed" ;;
+   # Codex didn't say whether the click was made already, so it may not ask.
+   unknown) [ -n "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" ] || printf '%s\n' 'If Codex says "Hooks need review" the next time you type codex, choose "Trust all and continue". You do this once, and it stays on when MINDy updates. If you'\''ve added hooks or plugins of your own, choose "Review hooks" instead, check you'\''re happy with those too, then press t to trust them all and Esc to close the list.' ;;
+   *) [ -n "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" ] || printf '%s\n' 'The next time you type codex, it says "Hooks need review". Choose "Trust all and continue". You do this once, and it stays on when MINDy updates. If you'\''ve added hooks or plugins of your own, choose "Review hooks" instead, check you'\''re happy with those too, then press t to trust them all and Esc to close the list.' ;;
+  esac
  fi
 }
 
@@ -1389,7 +1580,7 @@ begin 'checking which apps are on this computer'
 # Codex, the ChatGPT app: on PATH, then CODEX_CLI_PATH, which the app sets to its own copy of codex,
 # then the ChatGPT and earlier Codex bundle locations under /Applications and ~/Applications.
 # Check each candidate before passing bare app names to the engine. No app output is relayed.
-# Each probe has ten seconds, including a command that never returns. Cancel the timer on success.
+# Each probe has ten seconds (probe_seconds), including a command that never returns. Cancel the timer on success.
 app_probe() {
  # macOS /bin/sh's monitor mode gives each background job its own process group.
  # Turn it off again before waiting so Setup's other commands keep their existing behaviour.
@@ -1397,7 +1588,7 @@ app_probe() {
  "$@" </dev/null >"$tmp/app-probe.out" 2>"$tmp/app-probe.err" &
  probe_pid=$!
  (
-  sleep 10
+  sleep "$probe_seconds"
   kill -KILL -- "-$probe_pid" 2>/dev/null || :
  ) &
  watchdog_pid=$!
@@ -1409,6 +1600,24 @@ app_probe() {
   if temporary_file_error "$probe_reason"; then stop "$probe_reason" "$probe_status"; fi
  fi
 }
+
+# Whether Build With MINDy is on in the ChatGPT app and Codex, which share one switch: true, false, or
+# nothing when Codex doesn't clearly say. It changes nothing, and a stop inside it ends the reading alone.
+# Naming the marketplace keeps Codex from waiting for its remote catalog.
+codex_switch() (
+ stop() { exit 0; }
+ app_probe "$codex_command" plugin list --json --marketplace mindy-marketplace
+ [ "$probe_status" = 0 ] || exit 0
+ count=$(/usr/bin/plutil -extract installed raw -expect array -o - "$tmp/app-probe.out" 2>/dev/null) || exit 0
+ index=0
+ while [ "$index" -lt "$count" ]; do
+  if [ "$(/usr/bin/plutil -extract "installed.$index.pluginId" raw -o - "$tmp/app-probe.out" 2>/dev/null)" = build-with-mindy@mindy-marketplace ]; then
+   /usr/bin/plutil -extract "installed.$index.enabled" raw -expect bool -o - "$tmp/app-probe.out" 2>/dev/null || :
+   exit 0
+  fi
+  index=$((index + 1))
+ done
+)
 
 # plutil is already used by Setup. Wrap the answer so its root type can be checked too.
 # Match the engine's marketplace reader: records, at most one MINDY entry, absolute source.
@@ -1572,14 +1781,19 @@ say_claude_copy_left() {
  printf '%s\n' "I repaired the MINDy files on this computer, but I couldn't replace the copy of MINDy that Claude uses. $claude_copy_next"
 }
 
+say_reports_still_off() {
+ if mindy_reports_set_off "$home"; then
+  printf '%s\n' 'Build With MINDy reports are still off, as you set them before. To send them again, type /myreportson.' | for_the_app
+ fi
+}
 # A chosen repair of the current release restores local files and the install record, and checks the
 # folder Claude runs Build With MINDy from. Only one that needs putting right makes Setup look for
-# Claude; any other repair runs no app.
+# Claude, and only a version that brings our Codex hooks makes it look for Codex. Any other repair runs no app.
 if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
  repair_install_record
  finished=true
  repair_claude_copy
- case "$claude_copy" in left|busy) say_claude_copy_left; exit 0 ;; esac
+ case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
  if [ "$setup_app" = claude-code ]; then
   printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
   if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair
@@ -1588,6 +1802,7 @@ if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
   printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
   if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair; fi
  fi
+ say_reports_still_off
  say_codex_next_lines
  exit 0
 fi
@@ -1662,10 +1877,11 @@ if [ "$active_version" = "$version" ]; then
 		repair_install_record
 		finished=true
 		repair_claude_copy
-		case "$claude_copy" in left|busy) say_claude_copy_left; exit 0 ;; esac
+		case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
 		if [ "$claude_update" = true ]; then printf '%s\n' 'MINDy is already up to date.'
 		else printf '%s\n' "The latest version of MINDy is installed."; fi
 		if [ "$claude_copy" = replaced ]; then say_quit_claude_fully update; fi
+		say_reports_still_off
 		say_codex_next_lines
 		exit 0
 	fi
@@ -1713,6 +1929,72 @@ if [ -z "$harness_list" ]; then
 fi
 set --
 for harness in $harness_list; do set -- "$@" --harness "$harness"; done
+
+# An update to another version first looks at the free room, before anything is downloaded. At its most an update took
+# 509 MB on a Mac and 673 MB on a PC (measured 27 December 2026), and setup asks for 1 GB on each disk that holds a part:
+# the one with the MINDy folder, and the ones with the temporary folders of setup and of the engine. A first install, and an
+# update check or an added app that brings no other version, are never asked. A chosen repair is never asked either, also
+# when it brings a newer version: it can be the only way back for somebody whose MINDy doesn't start. This look never stops
+# an update by its own fault: when the room can't be read, or the reading takes too long, the update goes on.
+update_room=1000000000
+# macOS's own number for room it gives to something important, which counts what macOS clears by itself.
+important_room='ObjC.import("Foundation"); function run(paths) { const room = Ref(); $.NSURL.fileURLWithPath(paths[0]).getResourceValueForKeyError(room, "NSURLVolumeAvailableCapacityForImportantUsageKey", null); return String(ObjC.unwrap(room[0])); }'
+# The disks with too little room, as words for the stop note. Nothing when there is enough or when it can't be told.
+# A disk's room is the larger of what df says and macOS's own number: that one can be 0 on a second disk with plenty of room.
+disks_short_of_room() (
+ stop() { exit 0; }
+ disks=; short=
+ for room_folder in "$client_root" "$tmp" "${TMPDIR:-/tmp}"; do
+  [ -d "$room_folder" ] || continue
+  app_probe /bin/df -Pk "$room_folder"
+  [ "$probe_status" = 0 ] || exit 0
+  # The free kilobytes, then where the disk is. A disk's name can hold spaces, so both are found from the column with the %.
+  disk=$(awk 'NR == 2 { for (i = 4; i < NF; i++) if ($i ~ /^[0-9]+%$/ && $(i - 1) ~ /^[0-9]+$/) { print $(i - 1), substr($0, index($0, $i) + length($i) + 1); exit } }' "$tmp/app-probe.out") || exit 0
+  [ -n "$disk" ] || exit 0
+  case "$disks" in *"[${disk#* }]"*) continue ;; esac
+  disks="$disks[${disk#* }]"
+  room=$((${disk%% *} * 1024))
+  [ "$room" -lt "$update_room" ] || continue
+  app_probe /usr/bin/osascript -l JavaScript -e "$important_room" "$room_folder"
+  [ "$probe_status" = 0 ] || exit 0
+  important=$(cat "$tmp/app-probe.out") || exit 0
+  case "$important" in ''|*[!0-9]*) exit 0 ;; esac
+  [ "$important" -le "$room" ] || room=$important
+  [ "$room" -lt "$update_room" ] || continue
+  if [ "$room_folder" = "$client_root" ]; then room_holds='MINDy folder'; else room_holds='temporary folder'; fi
+  short="${short:+$short and }$room bytes on the disk with the $room_holds"
+ done
+ printf '%s\n' "$short"
+)
+# The installed version clears MINDy's old versions, as the end of an update does. A version from before it could do that
+# doesn't name the option in its own file, and is never started for it. What came of it is words for the stop note.
+clear_old_versions() (
+ stop() { exit 0; }
+ old_release=$(active_materialized_release 2>/dev/null) || { printf '%s\n' 'not cleared, because the installed version was not found'; exit 0; }
+ old_cli="$old_release/components/mindy-engine/mindy-install/delivery-cli.ts"
+ grep -q -e '--clear-old-versions' "$old_cli" 2>/dev/null || { printf '%s\n' "not cleared, because the installed version can't do that yet"; exit 0; }
+ old_bun=$(bundled_release_bun "$old_release" 2>/dev/null) || { printf '%s\n' 'not cleared, because the installed version has no runtime'; exit 0; }
+ # The clear-out ends by itself after 30 seconds.
+ probe_seconds=60
+ app_probe "$old_bun" "$old_cli" --clear-old-versions --client-root "$client_root"
+ if [ "$probe_status" = 0 ]; then reason_of "$tmp/app-probe.out"
+ else printf 'the clear-out stopped with exit status %s: %s\n' "$probe_status" "$(reason_of "$tmp/app-probe.err")"; fi
+)
+stop_when_short_of_room() {
+ short_of_room=$(disks_short_of_room) || short_of_room=
+ [ -n "$short_of_room" ] || return 0
+ old_versions=$(clear_old_versions) || old_versions='not known'
+ short_of_room=$(disks_short_of_room) || short_of_room=
+ [ -n "$short_of_room" ] || return 0
+ step='checking the free space for the update'
+ details_sent_ending=$same_step_sent_ending
+ details_not_taken_ending=$same_step_not_taken_ending
+ stop "an update needs $update_room bytes free, and there are $short_of_room; old versions: $old_versions"
+}
+if [ "$action" = update ] && [ "$chosen_action" != repair ] && [ "$active_version" != "$version" ]; then stop_when_short_of_room; fi
+
+# Read before the update starts, because it always leaves Build With MINDy on in Codex.
+[ -z "$codex_command" ] || codex_was=$(codex_switch) || codex_was=
 
 begin 'preparing the Build With MINDy install package'
 mkdir -p "$downloads"
@@ -1830,7 +2112,9 @@ if [ "$enrol_status" != 0 ]; then
 fi
 
 MINDY_INSTALLER_REPORTS=1
-export MINDY_INSTALLER_REPORTS
+# This setup keeps the path of the person's hooks.json on this Mac (without_hooks_file), so the engine may name it.
+MINDY_SETUP_KEEPS_HOOKS_FILE=1
+export MINDY_INSTALLER_REPORTS MINDY_SETUP_KEEPS_HOOKS_FILE
 begin 'installing MINDy'
 install="$tmp/install.out"
 if MINDY_SETUP_REFUSAL_SPELLING=MINDy "$bun" "$engine/delivery-cli.ts" --release-signature "$release/release-signature.json" --release-package "$archive" --operation-id "mindy-setup-$(date +%s)-$$" --action "$action" --client-root "$client_root" >"$install" 2>&1; then :; else
@@ -1840,10 +2124,13 @@ if MINDY_SETUP_REFUSAL_SPELLING=MINDy "$bun" "$engine/delivery-cli.ts" --release
 	# Match the terminal error code and the structured provider together, never a
 	# historical diagnostic sentence. Keep the complete CLI output for the stop note.
 	if head -n 1 "$install" | grep -q '^{"code":"CAPABILITY_UNSUPPORTED",' && grep -q '"providerId":"filesystem.probe-v1"' "$install"; then filesystem_stop=true; fi
+	# A chosen repair that brings a newer version keeps setup's general words.
+	[ "$chosen_action" = repair ] || read_hooks_stop "$install"
 	if grep -q 'MINDY_HOME_RUNTIME_LAY_FAILED' "$install"; then begin 'setting up MINDy on this computer'; fi
 	said_by engine "$install"
 	stop "$install_reason" "$install_status"
 fi
+codex_hooks=$(codex_hooks_word "$install")
 
 install_engine_finished=true
 begin 'setting up MINDy on this computer'
@@ -1854,23 +2141,40 @@ if "$bun" "$engine/home-runtime-lay.ts" "$client_root" >"$lay" 2>&1; then :; els
  stop "$(reason_of "$lay")" "$lay_status"
 fi
 
+# Someone whose commands were all stopped may have switched it off to get here, and setup has just switched it on.
+say_switched_on_again() {
+ [ "$codex_was" = false ] && [ "$(codex_switch)" = true ] || return 0
+ printf '%s\n' 'Build With MINDy was switched off in the ChatGPT app and Codex. Setup has switched it on again. If the ChatGPT app still shows it as off, quit the app completely and open it again. If you want it off, click your account name at the bottom left of the ChatGPT app, then Settings, then Plugins.'
+}
 # Only a member whose update also set up ChatGPT hears about its chats.
 say_close_chatgpt_chats() {
  case " $harness_list " in *' codex '*) printf '%s\n' 'Close any ChatGPT chats you opened before this update, then start a new one.' ;; esac
 }
 finished=true
+say_member_messages() {
+ if [ "$action" = install ] || { [ "$action" = update ] && [ "$active_version" != "$version" ]; }; then
+  if grep -q 'MEMBER_MESSAGES_URL' "$engine/team-replies.ts" 2>/dev/null; then
+   printf '%s\n' "Now and then Team MINDy may show you a short message when you start a MINDy session, about MINDy or your membership."
+  fi
+ fi
+}
 if [ "$setup_app" = claude-code ] && [ "$chosen_action" = repair ] && [ "$action" = update ]; then
  printf '%s\n' 'I repaired MINDy by updating it to the latest release.'
+ say_member_messages
  say_quit_claude_fully update
  say_close_chatgpt_chats
+ say_switched_on_again
 elif [ "$claude_update" = true ] && [ "$action" = update ]; then
  if [ "$active_version" = "$version" ]; then
   printf '%s\n' 'MINDy is already up to date. I refreshed how MINDy is set up in your apps. Start a new session to use it.'
   say_close_chatgpt_chats
+  say_switched_on_again
  else
   printf '%s\n' 'I updated MINDy.'
+  say_member_messages
   say_quit_claude_fully update
   say_close_chatgpt_chats
+  say_switched_on_again
  fi
 else
  printf '%s\n' 'Build With MINDy is now in a folder called mindy in your home folder.'
@@ -1878,8 +2182,11 @@ else
  case " $harness_list " in *' claude-code '*) member_apps='Claude Code' ;; esac
  case " $harness_list " in *' codex '*) member_apps="${member_apps:+$member_apps and }ChatGPT" ;; esac
  printf 'I set up MINDy for %s. Follow the next steps below to start using it.\n' "$member_apps"
+ if [ "$action" = install ]; then say_member_messages; fi
+ say_switched_on_again
  if [ "$action" = update ]; then
   printf '%s\n' 'I updated MINDy. Close any Claude Code or ChatGPT chats opened before this update, then start a new one and follow the next steps below.'
+  say_member_messages
   # An update to a newer release that registered Claude too changed the copy Claude has loaded.
   if [ "$active_version" != "$version" ]; then
    case " $harness_list " in *' claude-code '*) say_quit_claude_fully update ;; esac
@@ -1898,7 +2205,17 @@ fi
 # The lay's sentences about a member's own skill that won't start as a command (home-runtime-lay.ts, an
 # engine from before them prints none). Each is a member line, relayed with the others.
 sed -n 's/^MINDY_MEMBER_SKILL_NOTE //p' "$lay" 2>/dev/null | for_the_app || true
+say_reports_still_off
 # The engine's receipt says "codexPet":"placed" when MINDY's Codex pet is in the member's pets (an engine
 # from before the pet says nothing). The /install-bwm skill tells the member only when this line is printed.
 if grep -q '"codexPet":"placed"' "$install" 2>/dev/null; then printf '%s\n' "MINDy's Codex pet is in place."; fi
+# In Claude the skill says the safety-check sentence, so it is told which one. In Codex, setup says it itself.
+if [ "$setup_app" != codex ]; then
+ case "$codex_hooks" in
+  '') ;;
+  trusted|switched-off) printf '%s\n' "$codex_hooks_need_nothing" ;;
+  not-listed) printf '%s\n' "$codex_hooks_not_listed" ;;
+  *) printf '%s\n' "$codex_hooks_to_switch_on" ;;
+ esac
+fi
 say_codex_next_lines
