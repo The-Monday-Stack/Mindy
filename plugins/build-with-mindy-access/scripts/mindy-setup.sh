@@ -548,8 +548,8 @@ filesystem_stop=false
 # Why the engine stopped at our Codex hooks: FILE_UNREADABLE or FILE_NOT_WRITTEN with the person's hooks.json, or NOT_LISTED.
 hooks_stop=
 hooks_file=
-# The engine's repair of the installed version was running: everything but the hooks is repaired when it stops at them.
-hooks_after_repair=false
+# Which repair step stopped at our Codex hooks: repair (the rest is repaired) or apps (not added to apps yet).
+hooks_moment=
 # The engine's one word about our Codex hooks. Empty: this version doesn't bring them.
 codex_hooks=
 short_of_room=
@@ -1096,7 +1096,7 @@ read_hooks_stop() {
 		FILE_UNREADABLE|FILE_NOT_WRITTEN)
 			hooks_file=$(/usr/bin/head -n 1 "$1" | /usr/bin/plutil -extract hooksFile raw -expect string -o - -- -) || hooks_file=
 			[ -n "$hooks_file" ] || hooks_stop= ;;
-		NOT_LISTED) if [ "$action$chosen_action" != updateupdate ] || [ "$hooks_after_repair" = true ]; then hooks_stop=; fi ;;
+		NOT_LISTED) if [ "$action$chosen_action" != updateupdate ] || [ -n "$hooks_moment" ]; then hooks_stop=; fi ;;
 		*) hooks_stop= ;;
 	esac
 }
@@ -1110,7 +1110,11 @@ hooks_stop_lines() {
 	hooks_opening='Sorry, setup stopped before it changed anything. The ChatGPT app and Codex keep'
 	hooks_choice='again.'
 	hooks_cannot=', so MINDy can'\''t add its safety check there'
-	if [ "$hooks_after_repair" = true ]; then
+	if [ "$hooks_moment" = apps ]; then
+		hooks_opening="Sorry, MINDy couldn't be added to your apps yet. The ChatGPT app and Codex keep"
+		hooks_choice='and choose Repair MINDy again.'
+		hooks_cannot=
+	elif [ "$hooks_moment" = repair ]; then
 		hooks_opening="MINDy is repaired, but its safety check can't work in the ChatGPT app or Codex yet. They keep"
 		hooks_choice='and choose Repair MINDy again.'
 		hooks_cannot=
@@ -1521,12 +1525,15 @@ fi
   repair_bun=$(bundled_release_bun "$materialized" 2>&1) || stop "$repair_bun" "$?"
   find_codex_for_repair
   if MINDY_SETUP_CODEX="$codex_command" "$repair_bun" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --repair-install-record --client-root "$client_root" >"$tmp/record-repair.out" 2>&1; then :; else
-   hooks_after_repair=true
+   hooks_moment=repair
    read_hooks_stop "$tmp/record-repair.out"
    said_by engine "$tmp/record-repair.out"
    stop "$(reason_of "$tmp/record-repair.out")"
   fi
   codex_hooks=$(codex_hooks_word "$tmp/record-repair.out")
+  apps_not_added=$(/usr/bin/sed -n 's/.*"appsNotAdded":"\([a-z-]*\)".*/\1/p' "$tmp/record-repair.out" | /usr/bin/head -n 1)
+  finished_update=false
+  if grep -q '"finishedUpdate":true' "$tmp/record-repair.out" 2>/dev/null; then finished_update=true; fi
  }
 # The engine's word about our Codex hooks, from its receipt or its repair: trusted, not-trusted, switched-off, not-listed or unknown.
 # Nothing from a version that doesn't bring them, or when MINDy isn't in Codex.
@@ -1786,63 +1793,158 @@ say_reports_still_off() {
   printf '%s\n' 'Build With MINDy reports are still off, as you set them before. To send them again, type /myreportson.' | for_the_app
  fi
 }
-# A chosen repair of the current release restores local files and the install record, and checks the
-# folder Claude runs Build With MINDy from. Only one that needs putting right makes Setup look for
-# Claude, and only a version that brings our Codex hooks makes it look for Codex. Any other repair runs no app.
-if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
- repair_install_record
- finished=true
- repair_claude_copy
- case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
- if [ "$setup_app" = claude-code ]; then
-  printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
-  if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair
-  else printf '%s\n' 'Start a new session in the app you set up.'; fi
- else
-  printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
-  if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair; fi
- fi
- say_reports_still_off
- say_codex_next_lines
- exit 0
-fi
-
-find_app_command claude
-find_app_command codex
-# The selected folder must precede any rejected stand-in for the engine's bare commands.
-for app_command_found in "$claude_command" "$codex_command"; do
- [ -n "$app_command_found" ] || continue
- # Keep a command that already resolves correctly in place. Re-prepending its shared bin
- # could otherwise put the other app's rejected stand-in back ahead of its chosen file.
- if [ "$(command -v "${app_command_found##*/}" 2>/dev/null)" != "$app_command_found" ]; then
-  PATH="${app_command_found%/*}:$PATH"
-  export PATH
- fi
-done
-# Two selected folders may each contain a rejected copy of the other app. If the final PATH
-# shadows either choice, expose only the chosen files together in a private first folder.
-app_path_conflict=false
-for app_command_found in "$claude_command" "$codex_command"; do
- [ -n "$app_command_found" ] || continue
- [ "$(command -v "${app_command_found##*/}" 2>/dev/null)" = "$app_command_found" ] || app_path_conflict=true
-done
-if [ "$app_path_conflict" = true ]; then
- mkdir -m 700 "$tmp/app-commands"
+apps_prepared=false
+finish_preparing_app_commands() {
+ # The selected folder must precede any rejected stand-in for the engine's bare commands.
  for app_command_found in "$claude_command" "$codex_command"; do
   [ -n "$app_command_found" ] || continue
-  ln -s "$app_command_found" "$tmp/app-commands/${app_command_found##*/}"
+  # Keep a command that already resolves correctly in place. Re-prepending its shared bin
+  # could otherwise put the other app's rejected stand-in back ahead of its chosen file.
+  if [ "$(command -v "${app_command_found##*/}" 2>/dev/null)" != "$app_command_found" ]; then
+   PATH="${app_command_found%/*}:$PATH"
+   export PATH
+  fi
  done
- PATH="$tmp/app-commands:$PATH"; export PATH
+ # Two selected folders may each contain a rejected copy of the other app. If the final PATH
+ # shadows either choice, expose only the chosen files together in a private first folder.
+ app_path_conflict=false
+ for app_command_found in "$claude_command" "$codex_command"; do
+  [ -n "$app_command_found" ] || continue
+  [ "$(command -v "${app_command_found##*/}" 2>/dev/null)" = "$app_command_found" ] || app_path_conflict=true
+ done
+ if [ "$app_path_conflict" = true ]; then
+  mkdir -m 700 "$tmp/app-commands"
+  for app_command_found in "$claude_command" "$codex_command"; do
+   [ -n "$app_command_found" ] || continue
+   ln -s "$app_command_found" "$tmp/app-commands/${app_command_found##*/}"
+  done
+  PATH="$tmp/app-commands:$PATH"; export PATH
+ fi
+ # Check all choices after PATH is complete, including the private symlinks when needed.
+ for app_command_found in "$claude_command" "$codex_command"; do
+  [ -n "$app_command_found" ] || continue
+  app_bare=$(command -v "${app_command_found##*/}" 2>/dev/null) || app_bare=
+  [ -n "$app_bare" ] && [ "$(resolve_app_file "$app_bare")" = "$(resolve_app_file "$app_command_found")" ] || stop 'a selected app command is shadowed after preparing PATH'
+ done
+ claude_ready=false; codex_ready=false
+ if claude_answers; then claude_ready=true; fi
+ [ -z "$codex_command" ] || codex_ready=true
+ apps_prepared=true
+}
+prepare_enrolled_app_commands() {
+ [ "$apps_prepared" = false ] || return 0
+ case " $harness_list " in *' claude-code '*) find_app_command claude ;; esac
+ case " $harness_list " in *' codex '*) find_app_command codex ;; esac
+ finish_preparing_app_commands
+}
+assert_recorded_apps_ready() {
+ for app in claude-code codex; do
+  case "$1" in *\"$app\"*) ;; *) continue ;; esac
+  ready=$claude_ready; member_app='Claude Code'
+  start_that_app=$start_mindy_in_claude_code
+  if [ "$app" = codex ]; then ready=$codex_ready; member_app=ChatGPT; start_that_app=$start_mindy_in_the_chatgpt_app; fi
+  if [ "$ready" = false ]; then
+   if [ "$cmux_presence" = present ]; then
+    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Open Claude Code or ChatGPT outside cmux, for example by starting Claude Code from Apple's Terminal app. Then $start_mindy_in_claude_code in Claude Code or \$install-bwm in ChatGPT, with your access code, and choose the same step again."
+   else
+    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Install or update $member_app, open it again, then $start_that_app with your access code and choose the same step again. $(printf '%s\n' 'If it still stops, open your MINDy folder and type /bwmteam for help.' | for_the_app)"
+   fi
+   stop "recorded app $app has no candidate answering version and marketplace-list checks"
+  fi
+ done
+}
+# The apps the active release was chosen for, matching finishAddingToApps: active.harnesses when listed,
+# else both apps (which delivery-executor omits from active-release.json when both are selected).
+active_enrolled_harnesses() {
+ enrolled_json=$(sed -n 's/.*"harnesses"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' "$active" | head -n 1)
+ [ -n "$enrolled_json" ] || enrolled_json='"claude-code" "codex"'
+ harness_list=
+ case "$enrolled_json" in *'"claude-code"'*) harness_list='claude-code' ;; esac
+ case "$enrolled_json" in *'"codex"'*) harness_list="${harness_list:+$harness_list }codex" ;; esac
+}
+finish_apps=
+finish_adding_to_apps() {
+ [ -n "$apps_not_added" ] || return 0
+ begin 'checking which apps are on this computer'
+ active_enrolled_harnesses
+ prepare_enrolled_app_commands
+ assert_recorded_apps_ready "$enrolled_json"
+ if [ -n "$codex_command" ]; then
+  case " $harness_list " in *' codex '*) codex_was=$(codex_switch) || codex_was= ;; esac
+ fi
+ begin 'installing MINDy'
+ finish_apps="$tmp/finish-apps.out"
+ if MINDY_INSTALLER_REPORTS=1 MINDY_SETUP_KEEPS_HOOKS_FILE=1 MINDY_SETUP_CODEX="$codex_command" "$repair_bun" "$materialized/components/mindy-engine/mindy-install/delivery-cli.ts" --finish-adding-to-apps --client-root "$client_root" >"$finish_apps" 2>&1; then :; else
+  finish_apps_status=$?
+  hooks_moment=apps
+  read_hooks_stop "$finish_apps"
+  said_by engine "$finish_apps"
+  stop "$(reason_of "$finish_apps")" "$finish_apps_status"
+ fi
+ finish_codex_hooks=$(codex_hooks_word "$finish_apps")
+ [ -z "$finish_codex_hooks" ] || codex_hooks=$finish_codex_hooks
+}
+# Route a finished cut-off install or update into the main closing lines below, so every app receives its real result.
+route_cut_off_finish() {
+ if [ "$apps_not_added" = update ] || { [ "$finished_update" = true ] && [ "$chosen_action" != add-app ]; }; then
+  if [ -z "$apps_not_added" ]; then
+   finished=true
+   repair_claude_copy
+   case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
+   active_enrolled_harnesses
+  fi
+  cut_off_finished=true
+  action=update
+  active_version=cut-off-prior
+  engine="$materialized/components/mindy-engine/mindy-install"
+  install=$finish_apps
+  lay="$tmp/record-repair.out"
+  return 0
+ elif [ "$apps_not_added" = first-install ]; then
+  cut_off_finished=true
+  action=install
+  claude_update=false
+  engine="$materialized/components/mindy-engine/mindy-install"
+  install=$finish_apps
+  lay="$tmp/record-repair.out"
+  return 0
+ fi
+ return 1
+}
+cut_off_finished=false
+apps_not_added=
+finished_update=false
+claude_update=false
+if [ "$setup_app" = claude-code ] && [ "$chosen_action" = update ]; then claude_update=true; fi
+# A chosen repair of the current release restores local files and the install record, and checks the
+# folder Claude runs Build With MINDy from. Only one that needs putting right makes Setup look for
+# Claude, only a version that brings our Codex hooks makes it look for Codex, and only a setup cut
+# off before adding MINDy to its apps looks for those apps. Any other repair runs no app.
+if [ "$chosen_action" = repair ] && [ "$active_version" = "$version" ]; then
+ repair_install_record
+ finish_adding_to_apps
+ if ! route_cut_off_finish; then
+  finished=true
+  repair_claude_copy
+  case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
+  if [ "$setup_app" = claude-code ]; then
+   printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
+   if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair
+   else printf '%s\n' 'Start a new session in the app you set up.'; fi
+  else
+   printf '%s\n' 'I repaired the MINDy files and install record on this computer. MINDy is up to date.'
+   if [ "$claude_copy" = replaced ]; then say_quit_claude_fully repair; fi
+  fi
+  say_reports_still_off
+  say_codex_next_lines
+  exit 0
+ fi
 fi
-# Check all choices after PATH is complete, including the private symlinks when needed.
-for app_command_found in "$claude_command" "$codex_command"; do
- [ -n "$app_command_found" ] || continue
- app_bare=$(command -v "${app_command_found##*/}" 2>/dev/null) || app_bare=
- [ -n "$app_bare" ] && [ "$(resolve_app_file "$app_bare")" = "$(resolve_app_file "$app_command_found")" ] || stop 'a selected app command is shadowed after preparing PATH'
-done
-claude_ready=false; codex_ready=false
-if claude_answers; then claude_ready=true; fi
-[ -z "$codex_command" ] || codex_ready=true
+
+if [ "$cut_off_finished" = false ]; then
+find_app_command claude
+find_app_command codex
+finish_preparing_app_commands
 
 # Collect recorded apps before deciding whether this run only repairs the install record.
 begin 'checking which apps are on this computer'
@@ -1852,14 +1954,11 @@ if [ "$action" = update ]; then
  recorded_verifier=$(sed -n 's/.*"harnessIds"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' "$client_root/.mindy/update-verifier.json" 2>/dev/null | head -n 1)
  recorded_apps="$recorded_apps $recorded_verifier"
 fi
-claude_update=false
-if [ "$setup_app" = claude-code ] && [ "$chosen_action" = update ]; then claude_update=true; fi
 if [ "$active_version" = "$version" ]; then
 	# The latest release is already here. Use the verifier when the receipt predates app lists.
 	# Each answering app on this Mac that is not recorded gets MINDY
 	# by the same steps as an update, with that app added to the ones recorded. With nothing to add,
 	# setup says MINDY is already installed and does nothing else.
-	begin 'checking which apps are on this computer'
 	set_up_list=
 	case "$recorded_apps" in *'"claude-code"'*) set_up_list='claude-code' ;; esac
 	case "$recorded_apps" in *'"codex"'*) set_up_list="${set_up_list:+$set_up_list }codex" ;; esac
@@ -1875,35 +1974,27 @@ if [ "$active_version" = "$version" ]; then
 
 	if [ "$adding_an_app" = false ]; then
 		repair_install_record
-		finished=true
-		repair_claude_copy
-		case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
-		if [ "$claude_update" = true ]; then printf '%s\n' 'MINDy is already up to date.'
-		else printf '%s\n' "The latest version of MINDy is installed."; fi
-		if [ "$claude_copy" = replaced ]; then say_quit_claude_fully update; fi
-		say_reports_still_off
-		say_codex_next_lines
-		exit 0
+		finish_adding_to_apps
+		if ! route_cut_off_finish; then
+			finished=true
+			repair_claude_copy
+			case "$claude_copy" in left|busy) say_claude_copy_left; say_reports_still_off; exit 0 ;; esac
+			if [ "$claude_update" = true ]; then printf '%s\n' 'MINDy is already up to date.'
+			else printf '%s\n' "The latest version of MINDy is installed."; fi
+			if [ "$claude_copy" = replaced ]; then say_quit_claude_fully update; fi
+			say_reports_still_off
+			say_codex_next_lines
+			exit 0
+		fi
 	fi
 fi
+fi
 
+if [ "$cut_off_finished" = false ]; then
 # Updates and add-app transactions must retain every recorded app. A local-only repair has
 # already finished above, before this check (and a chosen current repair before discovery).
 if [ "$action" = update ]; then
- for app in claude-code codex; do
-  case "$recorded_apps" in *\"$app\"*) ;; *) continue ;; esac
-  ready=$claude_ready; member_app='Claude Code'
-  start_that_app=$start_mindy_in_claude_code
-  if [ "$app" = codex ]; then ready=$codex_ready; member_app=ChatGPT; start_that_app=$start_mindy_in_the_chatgpt_app; fi
-  if [ "$ready" = false ]; then
-   if [ "$cmux_presence" = present ]; then
-    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Open Claude Code or ChatGPT outside cmux, for example by starting Claude Code from Apple's Terminal app. Then $start_mindy_in_claude_code in Claude Code or \$install-bwm in ChatGPT, with your access code, and choose the same step again."
-   else
-    app_stop_message="I couldn't continue with MINDy because $member_app isn't answering as needed. Install or update $member_app, open it again, then $start_that_app with your access code and choose the same step again. $(printf '%s\n' 'If it still stops, open your MINDy folder and type /bwmteam for help.' | for_the_app)"
-   fi
-   stop "recorded app $app has no candidate answering version and marketplace-list checks"
-  fi
- done
+ assert_recorded_apps_ready "$recorded_apps"
 fi
 
 begin 'checking which apps are on this computer'
@@ -2140,6 +2231,7 @@ if "$bun" "$engine/home-runtime-lay.ts" "$client_root" >"$lay" 2>&1; then :; els
  said_by engine "$lay"
  stop "$(reason_of "$lay")" "$lay_status"
 fi
+fi
 
 # Someone whose commands were all stopped may have switched it off to get here, and setup has just switched it on.
 say_switched_on_again() {
@@ -2193,7 +2285,7 @@ else
   fi
  fi
 fi
-if [ "$action" = install ]; then
+if [ "$action" = install ] && [ "$cut_off_finished" = false ]; then
  for app in claude-code codex; do
   case " $harness_list " in *" $app "*) continue ;; esac
   member_app='Claude Code'; app_probes=$claude_probes
